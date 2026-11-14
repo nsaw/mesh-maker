@@ -1,8 +1,10 @@
 # Slice 3e: relief cell measurements
 
-This prerequisite follows Slice 7b. It fixes output-resolution-dependent cell
-measurements, rather than changing the membrane iteration count. The kernel and
-cleanup checkpoints remain frozen in their original worktrees.
+This repair is part of the final kernel parent before class/control cleanup. It
+fixes output-resolution-dependent cell measurements, rather than changing the
+membrane iteration count. Original kernel, cleanup and standalone physical-proof
+checkpoints remain preserved recovery refs. The fixture-only middle layer restores
+all 16 migration-capture files byte-exact before cleanup is applied.
 
 The failing Pockets seed-5 point is (23.52, 4.44) on a 24-inch square. Its owner
 and boundary distance agree at 201 and 401 resolution. Output-grid Pass 1 changes
@@ -106,3 +108,12 @@ The diagnostic negative control restores the entire old output-grid Pass 1,
 including its missing-cell fallback. It reproduces `collapsed` at both 80 and
 1280 sweeps while the physical source reports `narrowed`. This control retains
 the actual old-grid alias independently of the corrected atomic-failure test.
+
+Release-DAG correction: the standalone physical-proof branch remains an evidence
+and recovery checkpoint. Its production delta is integrated into the kernel
+parent, retaining legacy classes and shaping there. The fixture-only layer then
+restores the original 16 capture files; cleanup consumes that parent and uses
+payload 24. The kernel parent uses payload 23. No mandatory-CI-red parent is an
+accepted publication boundary. Historical source/log paths above retain their
+actual checkpoint identities rather than being relabeled as the repartitioned
+source. Fresh receipts bind the new parent stack.
