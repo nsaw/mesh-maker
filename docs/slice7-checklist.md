@@ -10,8 +10,8 @@ Start: 318526e. Rollback uses a reviewed revert, preserving other work.
 - [x] Integrate reviewed Slice 6 checkpoint e2d9594 and its pane/camera rules.
 - [x] Integrate relative-plane relief and frozen original regression layouts from 109e268.
 - [x] Use controller failSync/acceptSync as the single synchronous/worker export authority.
-- [x] Advance preparation share-link payload to 21 for changed generation semantics.
-- [x] Set payload 22 after integrating the near-tie parent. Slice 3e subsequently advances it to 23 for physical cell measurements.
+- [x] Preserve the original payload-21 preparation checkpoint as recovery evidence.
+- [x] Integrate the coherent kernel plus physical-repair parent at payload 23, then use payload 24 for cleanup.
 - [x] Integrate the near-tie precision checkpoint and its native finite-limit followups.
 - [x] Finish Slice 7 bounded migration, GH and UI gates and freeze with normal hooks. Slice 3e has its own separate gate and review boundary.
 - [ ] Complete final source gates, native acceptance, independent review and publication.
@@ -47,9 +47,20 @@ Downstream query identities must include the changed kernel identity. This metad
 API does not change sampling. Final native and browser acceptance remain pending.
 
 The relative-plane extraction refresh uses source checkpoint 4ed26f4. Its capture
-verifies scalar hashes unchanged before replacing relief hashes. The source identity
-is recorded separately from the URL payload 22, kernel tag and query version.
+verifies scalar hashes unchanged before replacing relief hashes. That historical source identity
+is separate from the final payload 24, kernel tag and query version.
 
-The exact nearest-order parent is integrated. The combined generator changes use URL
-payload 22. Final source verification, native regeneration and publication remain
+The exact nearest-order and physical-measurement parents are integrated. The
+combined cleanup uses URL payload 24. Final source verification, native regeneration and publication remain
 required; the earlier fixture capture identifies the reference used for migration.
+
+Final publication stack: kernel/physical parent `148ae67`, then fixture-only
+parent `a3f7441`, then this class/control cleanup. The middle commit restores all
+16 original capture files byte-exact from `91ba3a9`, whose numerical capture
+source remains `3659938`. Those files belong to the parent diff, not the cleanup
+PR. The kernel parent keeps legacy shaping/classes and passes mandatory relief
+without depending on a child. Cleanup retains the reviewed `a6c5a41` physical
+production semantics; only the incompatible URL payload advances to 24.
+Original `91ba3a9`, `7ae72a7` and `a6c5a41` checkpoints remain recovery refs.
+The standalone physical-proof branch is not published as a child of a failing
+kernel/cleanup stack. New frozen receipts bind these repartitioned boundaries.
