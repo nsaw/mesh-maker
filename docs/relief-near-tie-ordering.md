@@ -17,3 +17,20 @@ The indexed TypeScript nearestFour/nearestOwner paths, full-population sampler o
 Returned F values remain the production radial/squared values associated with the selected IDs. In a last-bit reversal they can differ from mathematical rank order by their evaluation error. They are not independently re-sorted, since that would attach another site's radius to the owner.
 
 `npm run test:relief-near-ties` compares all four ranks against a separate 400-digit Decimal quadratic-distance oracle, including opposing near-coincident half-planes, off-axis gaps, large origins, the anisotropy gate, coincident IDs, exact ties and subnormals. It executes the canonical Python and actual native nearest loop. Observable coordinate reads verify that ordinary ordering does not enter the dyadic path and bucket queries do not become full scans. `npm run test:relief-near-ties-mutants` rejects both rounded-distance and blanket lower-ID substitutions. Existing strict sampling performance and native acceptance remain separate gates.
+
+## Finite-distance sentinel census
+
+The complete native file was read and searched before this correction with `rg -n '1\.0e(30|15)|distance_limit|nearest\(|best[0-9_]*\s*=|inradius|isinf' grasshopper/components/voronoi_relief_native.py`. The c1cfdbe census and resulting contracts are:
+
+| Site | Decision |
+|---|---|
+| Native Lloyd caller at former line583 | Remove its arbitrary1e30 squared cutoff. Every actual Halton sample requires a real nearest owner. |
+| Inradius initializer/acceptance at former lines667/674 | Initialize with infinity and accept every finite nearest-neighbor radius, distinguishing absence with isinf. |
+| Inradius default cell_size/2 | Preserve this physical estimate only when no other site exists. A coincident neighbor is present and yields zero. |
+| Pixel best1 through best4 and cleanup | Keep the infinity/isinf correction. Finite supported distances are never unfilled slots. |
+| Missing third radius at former line749 | Keep infinity through d3 consumption; explicitly set junction proximity to zero when no third site exists. Do not invent a finite distant third site. |
+| Shared nearest distance_limit parameter | Preserve the deliberate bounded-query API; native Lloyd does not opt into it. |
+| db_cap = mesh_x + mesh_y | Preserve the finite physical board-distance cap for unbounded/absent planes. |
+| MAX_COORDINATE and work limits | Preserve numeric safety and bounded-work contracts. Feature floors remain physical parameters rather than missing-neighbor sentinels. |
+
+`npm run test:native-distance-consumers` executes actual native Lloyd definitions, records every assignment and checks both assignments and resulting centroids against Fraction distances. Ordinary, large finite, singleton, coincident and empty inputs are covered. It also executes actual inradius and size-modifier consumers with absent, coincident, ordinary and far finite neighbors. The mutation gate rejects reintroduced Lloyd limits and both inradius sentinel siblings. No finite1e30 or1e15 distance placeholder remains in the native production source. The historical full-scan regression fixture remains an explicitly old reference, not a production caller.

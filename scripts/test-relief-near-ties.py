@@ -20,6 +20,9 @@ native = (root / 'grasshopper/components/voronoi_relief_native.py').read_text()
 start = native.index('        best1 =', native.index('for j in xrange(g_rows):'))
 end = native.index('        # v18 BOUNDARY-DISTANCE CONSTRUCTION.', start)
 native_loop = compile(textwrap.dedent(native[start:end]), '<native nearest loop>', 'exec')
+junction_start = native.index('        # Scale-free junction proximity:')
+junction_end = native.index('        jn_s =', junction_start)
+junction_consumer = compile(textwrap.dedent(native[junction_start:junction_end]), '<native junction consumer>', 'exec')
 results = []
 for case in json.load(sys.stdin):
     sites = [[p['x'], p['y'], 0.0] for p in case['sites']]
@@ -61,7 +64,10 @@ for case in json.load(sys.stdin):
             dx, dy = sites[index][0] - x, sites[index][1] - y
             assert value == dx * dx + dy * dy, ('radius must belong to selected owner', case, slot)
     assert environment['d1'] == math.sqrt(environment['best1'])
-    expected_d3 = math.sqrt(environment['best3']) if len(sites) >= 3 else 1.0e15
+    expected_d3 = math.sqrt(environment['best3'])
     assert environment['d3'] == expected_d3, ('third radius consumption', case, environment['d3'], expected_d3)
+    exec(junction_consumer, environment)
+    expected_junction = 0.0 if len(sites) < 3 else 1.0 - min(1.0, (environment['d3'] - environment['d1']) / max(1e-9, environment['d3'] + environment['d1']))
+    assert environment['jn'] == expected_junction, ('absent third has no junction', case, environment['jn'])
     results.append({'rank': expected_rank, 'isotropic': expected_identity})
 json.dump(results, sys.stdout)
