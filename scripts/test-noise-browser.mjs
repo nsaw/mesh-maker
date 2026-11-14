@@ -225,9 +225,30 @@ try {
   assert.equal(vertexCount, latest.cols * latest.rows + 2 * (latest.cols + latest.rows) - 3, 'OBJ uses the full grid, bottom rim and centre vertex');
   receipt.exportVertices = vertexCount;
   // Programmatic-only input must finish at full resolution without a release event.
-  const prior = latest.id;
-  await setRange('reliefJitter', 0.8); await waitFull(prior);
-  assert.deepEqual(await page.evaluate(() => window.noiseProbe.results.at(-1).heights), expected);
+  for (const action of ['none', 'rebuild', 'gesture', 'mode']) {
+    await setRange('reliefJitter', 0.65, 'change'); await waitFull();
+    const prior = await page.evaluate(() => window.noiseProbe.requests.at(-1).id);
+    await page.evaluate(action => {
+      const input = document.getElementById('sl_reliefJitter');
+      input.value = '0.8'; input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (action !== 'none') document.getElementById('btnResetCamera').click();
+      if (action === 'gesture') {
+        const current = document.getElementById('sl_reliefJitter');
+        current.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 23 }));
+        current.value = '0.8'; current.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (action === 'mode') document.querySelector('[data-mode="depthmap"]').click();
+    }, action);
+    if (action === 'gesture' || action === 'mode') {
+      await page.waitForTimeout(250);
+      assert.equal(await page.evaluate(prior => window.noiseProbe.requests.filter(request => request.id > prior && request.params.resolution === 400).length, prior), 0, `${action} retires the old completion timer`);
+      if (action === 'gesture') await page.locator('#sl_reliefJitter').dispatchEvent('pointerup', { pointerId: 23 });
+      else await page.locator('[data-mode="noise"]').click();
+    }
+    await waitFull(prior);
+    if (action === 'none' || action === 'rebuild') assert.deepEqual(await page.evaluate(() => window.noiseProbe.results.at(-1).heights), expected);
+    receipt.numericCompletionCases = [...(receipt.numericCompletionCases ?? []), action];
+  }
   // Edits during a pending export settle its waiter and refuse the retired source.
   const downloads = [];
   page.on('download', item => downloads.push(item.suggestedFilename()));

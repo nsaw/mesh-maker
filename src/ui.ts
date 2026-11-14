@@ -718,7 +718,7 @@ function wireControls(): void {
       pointerDown = false;
       endNoiseGesture(key);
       clearCompletion();
-      if (!sl.isConnected || drapeControlEffect(key)) return;
+      if (drapeControlEffect(key)) return;
       if (STATE.mode === 'drape' && ['baseThickness', 'meshX', 'meshY'].includes(key)) return;
       if (reliefMasterActive() && RELIEF_LOCKED_KEYS.has(key)) return;
       debouncedGenerate(key, 'full');
@@ -809,7 +809,7 @@ function wireControls(): void {
         const token = noiseGeneration.completionToken;
         completionTimer = setTimeout(() => {
           completionTimer = null;
-          if (STATE.mode === mode && sl.isConnected && (mode !== 'noise' || noiseGeneration.completionToken === token)) finish();
+          if (STATE.mode === mode && (mode !== 'noise' || noiseGeneration.completionToken === token)) finish();
         }, 180);
       }
     });
