@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Three removed-field controls must fail the real production junction regressions."""
+"""Removed shared fields and binary crown controls must fail production regressions."""
 from pathlib import Path
 import re
 import shutil
@@ -25,6 +25,9 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-junction-mutants-') as temp:
          'const staticMulBlended = ownerMix * staticMul[ownerIdx] + (1 - ownerMix) * nbMul;'),
         ('slope', r'const slopeBlended = blendReliefJunction\([\s\S]*?junctionSlope, jnS\);',
          'const slopeBlended = ownerMix * slopeMul[ownerIdx] + (1 - ownerMix) * nbSlope;'),
+        ('radius', r'const inr = blendReliefJunction\([^;]*;', 'const inr = ownerInr;'),
+        ('crown', r'return smoothstep\(0, minimumSpan, width\) \* \(1 - smoothstep\(0, span, distance\)\);',
+         'return width > 1e-6 ? 1 - smoothstep(0, span, distance) : 0;'),
         ('shared', r'const edgeShared = blendReliefJunction\(pairShared, junctionShared, jnS\);',
          'const edgeShared = pairShared;'),
     ]
@@ -43,3 +46,5 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-junction-mutants-') as temp:
         elif result.returncode == 0 or 'AssertionError' not in result.stderr or 'junction' not in result.stderr:
             raise AssertionError('Mutant did not fail a junction assertion: ' + name + '\n' + result.stdout + result.stderr)
         print(name + ': ' + ('passed' if name == 'positive' else 'rejected by junction regression'))
+        if name != 'positive':
+            print(next(line for line in result.stderr.splitlines() if line.startswith('AssertionError')))

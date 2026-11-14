@@ -198,20 +198,26 @@ const JUNCTION_SUPPORT_RATIO = 2.08;
 const JUNCTION_CORE_RATIO = 2 / 0.98 - 1;
 
 export function reliefJunctionFields(candidates: readonly {index: number; distance: number}[], nearest: number,
-  staticValues: ArrayLike<number>, slopeValues: ArrayLike<number>): [number, number] {
+  ...fields: ArrayLike<number>[]): number[] {
   if (!Number.isFinite(nearest) || nearest < 0) throw new RangeError('Junction nearest distance must be finite and nonnegative');
-  let weightSum = 0, staticSum = 0, slopeSum = 0;
+  let weightSum = 0;
+  const sums = fields.map(() => 0);
   for (const candidate of candidates) {
     const ratio = candidate.distance / Math.max(nearest, 1e-9);
     const weight = (1 - smoothstep(JUNCTION_CORE_RATIO, JUNCTION_SUPPORT_RATIO, ratio)) ** 2;
     weightSum += weight;
-    staticSum += weight * staticValues[candidate.index];
-    slopeSum += weight * slopeValues[candidate.index];
+    for (let i = 0; i < fields.length; i++) sums[i] += weight * fields[i][candidate.index];
   }
-  if (!(weightSum > 0) || !Number.isFinite(staticSum) || !Number.isFinite(slopeSum)) {
+  if (!(weightSum > 0) || sums.some(value => !Number.isFinite(value))) {
     throw new RangeError('Junction support must have positive finite weights and fields');
   }
-  return [staticSum / weightSum, slopeSum / weightSum];
+  return sums.map(value => value / weightSum);
+}
+
+/** A collapsed band contributes zero crown, with continuous growth into a resolved bead. */
+export function reliefCrownWeight(width: number, distance: number, minimumSpan: number): number {
+  const span = Math.max(width, minimumSpan);
+  return smoothstep(0, minimumSpan, width) * (1 - smoothstep(0, span, distance));
 }
 
 /** Pairwise fields retain their mid-edge behavior and fade into a continuous junction field. */
@@ -1004,6 +1010,8 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const cutDepthIn = Number.isFinite(p.cutDepthIn) ? Math.max(0.05, Math.min(MAX_CUT_DEPTH_IN, p.cutDepthIn)) : 2.4;
     const staticMul = new Float64Array(sites.length);
     const slopeMul = new Float64Array(sites.length);
+    const geometryRadius = Float64Array.from(inradius, radius => Math.max(0.01, radius));
+    const seamScale = Float64Array.from(sites, (_, k) => 1 + (cellHash01(k, seed + 29) - 0.5) * 0.8 * depthVariation);
     for (let k = 0; k < sites.length; k++) {
       const sMul = Math.max(SIZE_DEPTH_MIN, Math.min(SIZE_DEPTH_MAX,
         Math.sqrt(sites[k].radius / medianRadius)));
@@ -1119,7 +1127,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         const db3 = bis(f3, idx3);
         const db4 = bis(f4, idx4);
         const db = Math.min(db2, db3, db4);
-        const inr = Math.max(0.01, inradius[ownerIdx]);
+        const ownerInr = geometryRadius[ownerIdx];
         // Scale-free junction proximity: (F3−F1)/(F3+F1) → 0 exactly at three-way corners.
         // With fewer than three sites there is no junction anywhere — jn stays 0.
         const jn = Number.isFinite(f3)
@@ -1151,13 +1159,14 @@ export class VoronoiReliefGen implements ReliefGenerator {
         const edgeMix = edgeRatio >= 0
           ? 0.5 + 0.5 * smoothstep(0, 0.3, edgeRatio)
           : 0.5 - 0.5 * smoothstep(0, 0.3, -edgeRatio);
-        const edgeSide = edgeMix * e2Side + (1 - edgeMix) * e3Side;
+        const pairSide = edgeMix * e2Side + (1 - edgeMix) * e3Side;
         const pairShared = edgeMix * e2Shared + (1 - edgeMix) * e3Shared;
         // Crest strength at junctions follows the existing continuous wall-noise field,
         // independent of which nonincident cells enter the nearest-neighbor ordering.
         const wallFieldNoise = wallNoiseGen || jnS > 0 ? junctionFieldGen.noise(x * wallNoiseFreq, y * wallNoiseFreq) : 0;
         const junctionShared = Math.max(0, Math.min(1, 0.5 + 0.5 * wallFieldNoise));
         const edgeShared = blendReliefJunction(pairShared, junctionShared, jnS);
+        const edgeSide = blendReliefJunction(pairSide, junctionShared, jnS);
         // Dissolution fades to zero near junction corners: the pairwise edge blend is
         // ill-conditioned where three edges meet (both bisector distances → 0, so the
         // blend flips between adjacent pixels → crest-to-floor steps), and physically
@@ -1166,12 +1175,14 @@ export class VoronoiReliefGen implements ReliefGenerator {
           * (1 - smoothstep(0.45, 0.75, jn));
         // v21.1: hash-static depth multiplier blended across the nearest edges — owner
         // weight hits exactly 0.5 on the boundary so both sides agree (see staticMul).
-        const ownerMix = 0.5 + 0.5 * Math.min(1, db / Math.max(1e-6, 0.35 * inr));
+        const ownerMix = 0.5 + 0.5 * Math.min(1, db / Math.max(1e-6, 0.35 * ownerInr));
         const nbMul = edgeMix * staticMul[nb2] + (1 - edgeMix) * staticMul[nb3];
         let junctionStatic = staticMul[ownerIdx], junctionSlope = slopeMul[ownerIdx];
+        let junctionRadius = ownerInr, junctionSeam = seamScale[ownerIdx];
         if (jnS > 0) {
           const radius = JUNCTION_SUPPORT_RATIO * Math.max(f1, 1e-9);
-          [junctionStatic, junctionSlope] = reliefJunctionFields(withinRadius(qx, qy, radius), f1, staticMul, slopeMul);
+          [junctionStatic, junctionSlope, junctionRadius, junctionSeam] = reliefJunctionFields(
+            withinRadius(qx, qy, radius), f1, staticMul, slopeMul, geometryRadius, seamScale);
         }
         const staticMulBlended = blendReliefJunction(ownerMix * staticMul[ownerIdx] + (1 - ownerMix) * nbMul,
           junctionStatic, jnS);
@@ -1180,6 +1191,11 @@ export class VoronoiReliefGen implements ReliefGenerator {
           junctionSlope, jnS);
         // Tilt must vanish at boundaries for the same reason (its direction is per-cell).
         const ownerFade = Math.max(0, 2 * ownerMix - 1);
+        // Radius is shared across ordinary boundaries and uses the same complete support
+        // at junctions as every other nonvanishing field. Clip only after this blend.
+        const neighborRadius = edgeMix * geometryRadius[nb2] + (1 - edgeMix) * geometryRadius[nb3];
+        const inr = blendReliefJunction(ownerMix * ownerInr + (1 - ownerMix) * neighborRadius, junctionRadius, jnS);
+        const seam = blendReliefJunction(seamScale[ownerIdx], junctionSeam, jnS);
         // Ridge crest band: a physical plateau on the shared boundary. The plateau width
         // SWINGS along each edge with the wall-noise field (chunky-to-thin ridges — the
         // reference's most distinctive wall trait) and widens toward junctions.
@@ -1189,10 +1205,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // each edge (noise), and at junctions (widening). Capped so most cells keep a
         // floor; per-edge excursions may consume it entirely — the reference's pinch-outs.
         let wallScale = 0.7 + 0.7 * edgeSide;
-        if (depthVariation > 0) {
-          const hSeam = cellHash01(ownerIdx, seed + 29);
-          wallScale *= 1 + (hSeam - 0.5) * 0.8 * depthVariation;
-        }
+        wallScale *= seam;
         if (wallNoiseGen) {
           const wn = wallFieldNoise;
           wallScale *= Math.max(0.3, 1 + 0.6 * wn + 1.1 * jnS);
@@ -1382,8 +1395,8 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // wall lines even where pockets have faded out. Gated by cellWeight. v21: also
         // scaled by the per-edge crest strength (variable crest heights along the graph;
         // dissolved edges lose their bead entirely).
-        if (wallFrac > 0 && crestW > 1e-6 && db < Math.max(crestW, crownMinPhys)) {
-          const crown = 1 - smoothstep(0, Math.max(crestW, crownMinPhys), db);
+        if (wallFrac > 0) {
+          const crown = reliefCrownWeight(crestW, db, crownMinPhys);
           const crownMul = (0.35 + 0.65 * cellDepthMul) * (0.35 + 0.9 * edgeShared) * (1 - dissolve);
           h -= polarity * RIDGE_CROWN_GAIN * crown * cellWeight * crownMul * slopeBlended;
         }

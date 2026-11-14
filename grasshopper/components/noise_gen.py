@@ -573,19 +573,22 @@ class VoronoiReliefNoise(object):
     def _junction_blend(self, pair, neighborhood, support):
         if support == 0.0: return pair
         return (1.0 - support) * pair + support * neighborhood
-    def _junction_fields(self, candidates, nearest, static_values, slope_values):
+    def _junction_fields(self, candidates, nearest, *fields):
         if nearest != nearest or nearest < 0 or nearest == float('inf'):
             raise ValueError('Junction nearest distance must be finite and nonnegative')
-        weight_sum = 0.0; static_sum = 0.0; slope_sum = 0.0
+        weight_sum = 0.0; sums = [0.0 for field in fields]
         for candidate, distance in candidates:
             ratio = distance / max(nearest, 1e-9)
             weight = (1.0 - self._smoothstep(2.0 / 0.98 - 1.0, 2.08, ratio)) ** 2
             weight_sum += weight
-            static_sum += weight * static_values[candidate]
-            slope_sum += weight * slope_values[candidate]
-        if not weight_sum > 0.0 or any(v != v or abs(v) == float('inf') for v in [static_sum, slope_sum]):
+            for i in range(len(fields)):
+                sums[i] += weight * fields[i][candidate]
+        if not weight_sum > 0.0 or any(v != v or abs(v) == float('inf') for v in sums):
             raise ValueError('Junction support must have positive finite weights and fields')
-        return static_sum / weight_sum, slope_sum / weight_sum
+        return tuple(value / weight_sum for value in sums)
+    def _crown_weight(self, width, distance, minimum_span):
+        span = max(width, minimum_span)
+        return self._smoothstep(0.0, minimum_span, width) * (1.0 - self._smoothstep(0.0, span, distance))
     def _edge_hash01(self, a, b, seed):
         # v21 per-EDGE hash. ORDERED (a, b) gives each SIDE of a shared ridge its own
         # value (wall asymmetry); pass (min, max) for a value both sides agree on.
@@ -1160,6 +1163,8 @@ class VoronoiReliefNoise(object):
         pillow_amt = max(0.0, min(1.0, p.get('pillow', 0.0)))
         pillow_coverage = max(0.0, min(1.0, p.get('pillow_coverage', 0.6)))
         inv2s2_radial = 1.0 / (2.0 * sigma_radial * sigma_radial)
+        geometry_radius = [max(0.01, radius) for radius in inradius]
+        seam_scale = [1.0 + (self._cell_hash01(k, seed + 29) - 0.5) * 0.8 * depth_variation for k in range(n_sites)]
         junction_grid = _SiteGrid.from_sites(sites)
         out = [0.0] * (cols * rows)
         # v23 membrane-cushion buffers: the crown SHAPE comes from a per-cell membrane
@@ -1201,7 +1206,7 @@ class VoronoiReliefNoise(object):
                 db3 = ((f3 * f3 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx3)))) if (idx3 >= 0 and f3 != float('inf')) else db_cap
                 db4 = ((f4 * f4 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx4)))) if (idx4 >= 0 and f4 != float('inf')) else db_cap
                 db = min(db2, db3, db4)
-                inr = max(0.01, inradius[idx])
+                owner_inr = geometry_radius[idx]
                 # Scale-free junction proximity: (F3-F1)/(F3+F1) -> 0 at three-way corners.
                 # With fewer than three sites there is no junction anywhere — jn stays 0.
                 if f3 == float('inf'):
@@ -1225,29 +1230,35 @@ class VoronoiReliefNoise(object):
                     edge_mix = 0.5 + 0.5 * self._smoothstep(0.0, 0.3, edge_ratio)
                 else:
                     edge_mix = 0.5 - 0.5 * self._smoothstep(0.0, 0.3, -edge_ratio)
-                edge_side = edge_mix * e2_side + (1.0 - edge_mix) * e3_side
+                pair_side = edge_mix * e2_side + (1.0 - edge_mix) * e3_side
                 pair_shared = edge_mix * e2_shared + (1.0 - edge_mix) * e3_shared
                 wall_field_noise = junction_field_gen.noise(x * wall_noise_freq, y * wall_noise_freq) if wall_noise_gen is not None or jn_s > 0.0 else 0.0
                 junction_shared = max(0.0, min(1.0, 0.5 + 0.5 * wall_field_noise))
                 edge_shared = self._junction_blend(pair_shared, junction_shared, jn_s)
+                edge_side = self._junction_blend(pair_side, junction_shared, jn_s)
                 # Dissolution fades near junction corners (pairwise blend is ill-conditioned
                 # there; physically, references dissolve boundaries MID-EDGE, nodes survive).
                 dissolve = ((1.0 - self._smoothstep(0.06, 0.3, edge_shared)) * self.EDGE_DISSOLVE_MAX
                             * (1.0 - self._smoothstep(0.45, 0.75, jn)))
                 # v21.1 blended static depth multiplier + boundary-fading tilt weight.
-                owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * inr))
+                owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * owner_inr))
                 nb_mul = edge_mix * static_mul[nb2] + (1.0 - edge_mix) * static_mul[nb3]
                 junction_static = static_mul[idx]; junction_slope = slope_mul[idx]
+                junction_radius = owner_inr; junction_seam = seam_scale[idx]
                 if jn_s > 0.0:
                     radius = 2.08 * max(f1, 1e-9)
                     candidates = junction_grid.within_radius(qx, qy, radius, cosA, sinA, aniso_scale)
-                    junction_static, junction_slope = self._junction_fields(candidates, f1, static_mul, slope_mul)
+                    junction_static, junction_slope, junction_radius, junction_seam = self._junction_fields(
+                        candidates, f1, static_mul, slope_mul, geometry_radius, seam_scale)
                 static_mul_blended = self._junction_blend(owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul,
                     junction_static, jn_s)
                 nb_slope = edge_mix * slope_mul[nb2] + (1.0 - edge_mix) * slope_mul[nb3]
                 slope_blended = self._junction_blend(owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope,
                     junction_slope, jn_s)
                 owner_fade = max(0.0, 2.0 * owner_mix - 1.0)
+                neighbor_radius = edge_mix * geometry_radius[nb2] + (1.0 - edge_mix) * geometry_radius[nb3]
+                inr = self._junction_blend(owner_mix * owner_inr + (1.0 - owner_mix) * neighbor_radius, junction_radius, jn_s)
+                seam = self._junction_blend(seam_scale[idx], junction_seam, jn_s)
                 # Ridge crest band: a physical plateau on the shared boundary. The plateau
                 # width SWINGS along each edge with the wall-noise field (chunky-to-thin
                 # ridges) and widens toward junctions.
@@ -1255,9 +1266,7 @@ class VoronoiReliefNoise(object):
                 # Wall extent = seamDepth fraction of the remaining inradius, varied per cell
                 # (asymmetric neighbors), along each edge (noise), and at junctions (widening).
                 wall_scale = 0.7 + 0.7 * edge_side
-                if depth_variation > 0.0:
-                    h_seam = self._cell_hash01(idx, seed + 29)
-                    wall_scale *= 1.0 + (h_seam - 0.5) * 0.8 * depth_variation
+                wall_scale *= seam
                 if wall_noise_gen is not None:
                     wn = wall_field_noise
                     wall_scale *= max(0.3, 1.0 + 0.6 * wn + 1.1 * jn_s)
@@ -1379,8 +1388,8 @@ class VoronoiReliefNoise(object):
                     h += junction_lift * self.JUNCTION_LIFT_GAIN * jn_s * (1.0 - bowl_h) * cw * slope_blended
                 # v20 ridge crown: rounded bead over the crest band — dome peaking on the
                 # shared boundary. Melted zones keep ghost creases (0.35 floor).
-                if wall_frac > 0.0 and crest_w > 1e-6 and db < max(crest_w, self.CROWN_MIN_PHYS):
-                    crown = 1.0 - self._smoothstep(0.0, max(crest_w, self.CROWN_MIN_PHYS), db)
+                if wall_frac > 0.0:
+                    crown = self._crown_weight(crest_w, db, self.CROWN_MIN_PHYS)
                     crown_mul = (0.35 + 0.65 * cell_depth_mul) * (0.35 + 0.9 * edge_shared) * (1.0 - dissolve)
                     h -= polarity * self.RIDGE_CROWN_GAIN * crown * cw * crown_mul * slope_blended
                 # v21 stock-plane soft cap (pockets only): broad crests flatten into

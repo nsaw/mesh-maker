@@ -28,3 +28,12 @@ zero-distance limit without selecting only four IDs.
 `npm run test:relief` passes with the reported outer-membership and failed-source
 regressions. Master preparation happens before mutable-state assertions so sibling
 spec imports cannot alter STATE across an asynchronous fixture operation.
+
+The next cold review found the remaining mixed-band crown activation defect.
+See `relief-junction-branch-audit.md` for the complete owner-branch inventory and
+shared geometry treatment. The a985 immutable runner was already absent when
+author work resumed; its incomplete receipt and logs are preserved under /tmp.
+
+- [x] Audit all owner-dependent junction branches in both samplers and builder.
+- [x] Add mixed collapsed/retained crown and continuous-amplitude regressions.
+- [ ] Run revised geometry through full relief, mirror, mutation and frozen gates.

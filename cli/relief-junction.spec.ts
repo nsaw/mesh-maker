@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { blendReliefJunction, reliefJunctionFields, sampleReliefParamsFromState, VoronoiReliefGen } from '../src/noise/voronoi-relief';
+import { blendReliefJunction, reliefCrownWeight, reliefJunctionFields, sampleReliefParamsFromState, VoronoiReliefGen } from '../src/noise/voronoi-relief';
 import { SiteGrid } from '../src/noise/site-grid';
 import { DEFAULTS, STATE } from '../src/state';
 import { getExportSurface } from '../src/export-surface';
@@ -84,6 +84,35 @@ for (const [quad,inverted] of [[false,false],[true,false],[false,true]]) {
   }
   assert(previous<1e-8);
 }
+// Mixed collapsed/retained bands at the reviewed real triple must share one limit.
+const mixedCrest={...sampleReliefParamsFromState(41,41,4,4,5,DEFAULTS),cellSize:.8,jitter:.95,
+  relaxIterations:0,densityStrength:0,densityNoise:0,radialFoci:[],depthVariation:0,pillow:0,
+  baseAmplitude:0,baseMode:'flat' as const,wallWidth:.3,junctionLift:0,invertProfile:0,
+  crestVariation:0,warpDistortion:0,attractorMode:'none' as const,anisotropy:0,cutDepthIn:2.4};
+for(const [name,change] of Object.entries({crown:{},sharp:{seamSharpness:1},domed:{invertProfile:1},
+  hemisphere:{profile:'hemisphere' as const},parabolic:{profile:'parabolic' as const},
+  lift:{junctionLift:1},variation:{depthVariation:.7,crestVariation:.5},cushion:{pillow:1},disabled:{wallWidth:0}})) {
+  let previous=Infinity;
+  for(const epsilon of [1e-5,1e-7,1e-9]) {
+    const p={...mixedCrest,...change};
+    const jump=Math.abs(VoronoiReliefGen.queryForTest(p,.39537742389626745-epsilon,.4955797323410449)
+      -VoronoiReliefGen.queryForTest(p,.39537742389626745+epsilon,.4955797323410449));
+    assert(jump<=previous*.1+1e-14, `mixed-crest junction ${name} must converge: ${epsilon}, ${jump}`);
+    previous=jump;
+  }
+  assert(previous<1e-8,`mixed-crest junction ${name}: ${previous}`);
+  process.stdout.write(`mixed-crest junction ${name} final jump ${previous}\n`);
+}
+// Continuous amplitude must also cross the former owner-specific activation threshold.
+assert.equal(reliefCrownWeight(0,0,.25),0);
+assert.equal(reliefCrownWeight(.25,0,.25),1);
+assert.equal(reliefCrownWeight(.25,.25,.25),0);
+for(const width of [0,1e-6,.25]) {
+  const delta=1e-10;
+  assert(Math.abs(reliefCrownWeight(width+delta,0,.25)-reliefCrownWeight(Math.max(0,width-delta),0,.25))<1e-8,
+    `crown junction amplitude must be continuous at width ${width}`);
+}
+
 // Distinct coincident sites all participate, including more than four IDs and F1=F3=0.
 for (const count of [3,4,5,9]) {
   const sites=Array.from({length:count},()=>({x:0,y:0})), grid=new SiteGrid(sites,1);
@@ -128,6 +157,25 @@ for (const [i,support] of [0,.2,.7,1].entries()) assert.equal(native[i],blendRel
 const fields=reliefJunctionFields([1,1.02,1.04,1.3,2,2.08,3].map((distance,index)=>({distance,index})),1,[.1,.2,.3,.4,.5,.6,.7],[.7,.6,.5,.4,.3,.2,.1]);
 for(const [i,value] of fields.entries())assert.equal(native[i+4],value);
 
+
+// Execute full production geometry in both languages, including mixed crest budgets.
+for (const change of [{},{depthVariation:.7,junctionLift:1,crestVariation:.5,seamSharpness:1},{invertProfile:1}]) {
+  const params={...mixedCrest,...change};
+  const aliases: Record<string,string>={relaxIterations:'relax_iter',baseAmplitude:'base_amp',baseFrequency:'base_freq'};
+  const pythonParams=Object.fromEntries(Object.entries(params).map(([key,value])=>[
+    aliases[key]??key.replace(/[A-Z]/g,c=>'_'+c.toLowerCase()),value]));
+  const python=`import ast,math,json,sys
+payload=json.loads(sys.stdin.read());m=ast.parse(payload['source']);m.body=[n for n in m.body if isinstance(n,ast.ClassDef)]
+scope={'math':math};exec(compile(m,'native','exec'),scope)
+print(json.dumps(scope['VoronoiReliefNoise'](5).sample_grid(payload['params'])))`;
+  const nativeGrid: number[]=JSON.parse(execFileSync('python3',['-I','-c',python],{
+    input:JSON.stringify({source,params:pythonParams}),encoding:'utf8'}));
+  const webGrid=new VoronoiReliefGen(5).sampleGrid(params).flat();
+  assert.equal(nativeGrid.length,webGrid.length);
+  const error=Math.max(...webGrid.map((value,i)=>Math.abs(value-nativeGrid[i])));
+  assert(error<1e-12,`mixed-crest junction Python geometry parity: ${error}`);
+  process.stdout.write(`mixed-crest Python full-grid max error ${error}\n`);
+}
 
 // A failed source build propagates its RangeError and retires the busy overlay.
 const master = await parseReliefMaster(await encodeReliefMaster({format:'meshcraft-relief',version:1,units:'in',
