@@ -30,3 +30,27 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-near-tie-mutants-') as tempor
         else:
             assert result.returncode != 0 and 'exact nearest rank fixture' in result.stderr, (name, result.stdout, result.stderr)
         print(name + ': ' + ('passed' if name == 'positive' else 'rejected by independent rank oracle'))
+    module.write_text(original)
+    native = destination / 'grasshopper/components/voronoi_relief_native.py'
+    native_source = native.read_text()
+    legacy_slots = native_source
+    for slot in range(1, 5):
+        target = "best%d = float('inf')" % slot
+        assert legacy_slots.count(target) == 1
+        legacy_slots = legacy_slots.replace(target, 'best%d = 1.0e30' % slot)
+    legacy_cleanup = native_source
+    for slot in range(2, 5):
+        target = 'if math.isinf(best%d):' % slot
+        assert legacy_cleanup.count(target) == 1
+        legacy_cleanup = legacy_cleanup.replace(target, 'if best%d >= 1.0e30:' % slot)
+    radius_target = 'd3 = math.sqrt(best3) if not math.isinf(best3) else 1.0e15'
+    assert native_source.count(radius_target) == 1
+    for name, changed, expected in [
+            ('native-unfilled-slots', legacy_slots, 'unfilled slot must remain infinite'),
+            ('native-finite-cleanup', legacy_cleanup, 'native consuming loop'),
+            ('native-third-radius', native_source.replace(radius_target, 'd3 = math.sqrt(best3) if best3 < 1.0e30 else 1.0e15'), 'third radius consumption')]:
+        native.write_text(changed)
+        result = subprocess.run([str(root / 'node_modules/.bin/tsx'), 'cli/relief-near-ties.spec.ts'],
+                                cwd=destination, capture_output=True, text=True, timeout=30)
+        assert result.returncode != 0 and expected in result.stderr, (name, result.stdout, result.stderr)
+        print(name + ': rejected by full native consumer regression')

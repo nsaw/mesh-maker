@@ -705,10 +705,10 @@ for j in xrange(g_rows):
     row_off = j * g_cols
     for i in xrange(g_cols):
         px = i * dx_pix
-        best1 = 1.0e30
-        best2 = 1.0e30
-        best3 = 1.0e30
-        best4 = 1.0e30
+        best1 = float('inf')
+        best2 = float('inf')
+        best3 = float('inf')
+        best4 = float('inf')
         owner = 0
         owner2 = -1
         owner3 = -1
@@ -742,11 +742,11 @@ for j in xrange(g_rows):
             elif precedes(k, owner4, d2v, best4):
                 best4 = d2v
                 owner4 = k
-        if best2 >= 1.0e30: owner2 = -1
-        if best3 >= 1.0e30: owner3 = -1
-        if best4 >= 1.0e30: owner4 = -1
+        if math.isinf(best2): owner2 = -1
+        if math.isinf(best3): owner3 = -1
+        if math.isinf(best4): owner4 = -1
         d1 = math.sqrt(best1)
-        d3 = math.sqrt(best3) if best3 < 1.0e30 else 1.0e15
+        d3 = math.sqrt(best3) if not math.isinf(best3) else 1.0e15
         # v18 BOUNDARY-DISTANCE CONSTRUCTION. d_b is the EXACT distance to the shared
         # Voronoi boundary: the bisector distance (dk^2 - d1^2)/(2*|sk - s1|), minimized
         # over the two nearest competitors (the third catches corner regions). Its level
