@@ -32,7 +32,8 @@
     "test:relief-project": "tsx cli/relief-project.spec.ts",
     "test:noise-browser": "node scripts/test-noise-browser.mjs",
     "test:export-authority": "node scripts/test-export-authority.mjs",
-    "test:cell-graph": "tsx cli/cell-graph.spec.ts"
+    "test:cell-graph": "tsx cli/cell-graph.spec.ts",
+    "test:cell-graph-bounds": "tsx cli/cell-graph-bounds.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
