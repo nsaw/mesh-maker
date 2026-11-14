@@ -36,7 +36,7 @@ Each corner contribution is at most
 
 `70 sqrt(2) sqrt((1/2)/9) ((1/2)-(1/2)/9)^4`.
 
-Three times this value is below three. Therefore component displacement is bounded by `D=3A`. Query domain Q is the physical board expanded by D. Certification covers R, the board expanded by 2D. For every query in Q the ideal fixed-point map `q-u(x)` maps R into itself. A directed interval Jacobian bound L below one on all of R gives a unique inverse. Query source arrays are not changed.
+Three times this value is below three. Therefore component displacement is bounded by `D=3A`. Query domain Q is the physical board expanded by D. Certification covers R, constructed by outwardly expanding the already outward-rounded Q by D. Inverse candidates must remain inside the certified R. For every query in Q the ideal fixed-point map `q-u(x)` maps R into itself. A directed interval Jacobian bound L below one on all of R gives a unique inverse. Query source arrays are not changed.
 
 The matrix bound is the spectral norm of its midpoint plus the Frobenius norm of its radii. Both terms use outward interval operations. Subdivision covers every box, and an unresolved box refuses. Scalar products such as A*f and A*f\*f are themselves enclosed products.
 

@@ -33,6 +33,7 @@
     "test:noise-browser": "node scripts/test-noise-browser.mjs",
     "test:export-authority": "node scripts/test-export-authority.mjs",
     "test:cell-graph": "tsx cli/cell-graph.spec.ts",
+    "test:cell-graph-warp": "tsx cli/cell-graph-warp.spec.ts",
     "test:cell-graph-bounds": "tsx cli/cell-graph-bounds.spec.ts"
   },
   "devDependencies": {
