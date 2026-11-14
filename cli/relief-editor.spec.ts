@@ -74,6 +74,31 @@ const invalidStock = JSON.parse(saved.text); invalidStock.params.baseThickness =
 for (const text of ['{', JSON.stringify(invalidStock), saved.text.replace('"version":1', '"version":2'), 'x'.repeat(1_000_001)]) {
   await assert.rejects(editor.open(text)); assert.equal(encodeReliefProject(editor.current!), beforeBad);
 }
+const pendingEditor = new ReliefEditor(jobs); pendingEditor.freeze(source);
+const pendingSource = encodeReliefProject(pendingEditor.current!);
+pendingEditor.stage({reliefCellSize: 1}); pendingEditor.undo();
+assert.equal(pendingEditor.hasPending, false, 'pending layout participates in Undo');
+assert.equal(pendingEditor.canUndo, false); pendingEditor.redo(); assert.equal(pendingEditor.pendingValue('reliefCellSize'), 1);
+pendingEditor.discardPending(); pendingEditor.undo(); assert.equal(pendingEditor.pendingValue('reliefCellSize'), 1);
+pendingEditor.discardPending();
+pendingEditor.beginGesture(); pendingEditor.moveHandle({reliefAttractorX: .2}); pendingEditor.moveHandle({reliefAttractorX: .3}); pendingEditor.commitGesture();
+assert.equal(encodeReliefProject(pendingEditor.current!), pendingSource, 'placement handle leaves applied source unchanged');
+assert.equal(pendingEditor.pendingValue('reliefAttractorX'), .3); pendingEditor.undo(); assert.equal(pendingEditor.hasPending, false);
+pendingEditor.redo(); pendingEditor.beginGesture(); pendingEditor.moveHandle({reliefAttractorX: .4}); pendingEditor.cancelGesture();
+assert.equal(pendingEditor.pendingValue('reliefAttractorX'), .3, 'cancel restores the prior pending handle state');
+await pendingEditor.apply(); assert.equal(pendingEditor.current!.params.reliefAttractorX, .3); assert.equal(pendingEditor.hasPending, false);
+pendingEditor.undo(); assert.equal(encodeReliefProject(pendingEditor.current!), pendingSource); assert.equal(pendingEditor.pendingValue('reliefAttractorX'), .3);
+const fresh = new ReliefEditor(jobs); assert.equal(await fresh.open(saved.text), true); assert.equal(fresh.dirty, false, 'fresh Open establishes its saved baseline');
+let finishEarlier: (() => void) | undefined;
+const latest = new ReliefEditor({...jobs, preflight: () => new Promise<void>(resolve => { finishEarlier = resolve; })});
+latest.freeze(source); latest.edit({kind: 'add', x: .123, y: .456});
+const retainedLatest = encodeReliefProject(latest.current!), older = latest.open(saved.text); await Promise.resolve();
+await assert.rejects(latest.open('{')); finishEarlier!();
+assert.equal(await older, false, 'rejected newer Open retires older valid preflight'); assert.equal(encodeReliefProject(latest.current!), retainedLatest);
+let finishRead: ((text: string) => void) | undefined;
+const earlierRead = latest.openFile({size: saved.text.length, text: () => new Promise<string>(resolve => { finishRead = resolve; })});
+await assert.rejects(latest.open('{')); finishRead!(saved.text);
+assert.equal(await earlierRead, false, 'rejected newer selection retires an older file read');
 let release: (() => void) | undefined;
 const delayed = new ReliefEditor({...jobs, preflight: () => new Promise<void>(resolve => { release = resolve; })});
 delayed.freeze(source);

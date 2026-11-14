@@ -158,6 +158,7 @@ export class ReliefProjectHistory {
   private gesture: {before: ProjectCheckpoint; redo: ProjectCheckpoint[]} | null = null;
   private saved: string | null;
   private epoch = 0;
+  private importSequence = 0;
   constructor(document: ReliefProject, saved = false) {
     this.document = copyReliefProject(document);
     this.saved = saved ? encodeReliefProject(this.document) : null;
@@ -191,9 +192,12 @@ export class ReliefProjectHistory {
     this.epoch++;
   }
   async open(text: string, preflight: (project: ReliefProject) => Promise<void>): Promise<boolean> {
-    const revision = this.epoch, candidate = parseReliefProject(text);
+    const sequence = ++this.importSequence, revision = this.epoch, candidate = parseReliefProject(text);
     await preflight(copyReliefProject(candidate));
-    return this.replace(candidate, revision, true);
+    if (sequence !== this.importSequence) return false;
+    const accepted = this.replace(candidate, revision, true);
+    if (accepted) this.markSaved(this.captureSave());
+    return accepted;
   }
   beginGesture(): void {
     if (this.gesture) throw new Error('A site gesture is already active');
