@@ -408,7 +408,7 @@ const URL_SERIALIZABLE_KEYS: (keyof MeshState)[] = [
 ];
 
 // Generation and preset semantics changed. Incompatible links reset explicitly.
-export const CURRENT_PAYLOAD_VERSION = 22;
+export const CURRENT_PAYLOAD_VERSION = 23;
 let outdatedLinkReset = false;
 let invalidCellLink = false;
 
