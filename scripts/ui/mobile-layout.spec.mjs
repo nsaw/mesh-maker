@@ -66,6 +66,11 @@ async function projectPoint(page, point) {
   const position = new Vector3(...point).applyMatrix4(new Matrix4().fromArray(matrices.modelViewMatrix)).applyMatrix4(new Matrix4().fromArray(matrices.projectionMatrix));
   return { x: (position.x + 1) * canvas.width / 2, y: (1 - position.y) * canvas.height / 2 };
 }
+async function cameraDepth(page, point) {
+  const matrices = await page.evaluate(() => window.fitProbe);
+  assert(matrices);
+  return -new Vector3(...point).applyMatrix4(new Matrix4().fromArray(matrices.modelViewMatrix)).z;
+}
 async function checkProjectedFit(page, source) {
   const canvas = await page.locator('#canvasWrap').boundingBox();
   const dims = await page.locator('#dimsOverlay').boundingBox(), stats = await page.locator('#statsOverlay').boundingBox();
@@ -208,16 +213,19 @@ try {
     const preservedCamera = await copyState(page);
     const peekBox = await page.locator('#canvasWrap').boundingBox();
     const peekCentre = await projectPoint(page, [1.5, 12, 0.375]);
+    const preservedDistance = await cameraDepth(page, [1.5, 12, 0.375]);
     await page.locator('#sheetHandle').press('ArrowUp');
     await page.waitForTimeout(100);
     const halfBox = await page.locator('#canvasWrap').boundingBox();
     const halfCentre = await projectPoint(page, [1.5, 12, 0.375]);
     assert(Math.abs((peekCentre.y - peekBox.height / 2) - (halfCentre.y - halfBox.height / 2)) < 0.05, 'snap preserves the user camera pan');
     assert.deepEqual(await copyState(page), preservedCamera);
+    assert(Math.abs(await cameraDepth(page, [1.5, 12, 0.375]) - preservedDistance) < 0.0001, 'snap preserves physical camera distance');
     await page.locator('#sheetHandle').press('Home');
     await page.setViewportSize({ width: height, height: width });
     await page.waitForTimeout(100);
     assert.deepEqual(await copyState(page), preservedCamera, 'orientation retains camera settings');
+    assert(Math.abs(await cameraDepth(page, [1.5, 12, 0.375]) - preservedDistance) < 0.0001, 'orientation preserves physical camera distance');
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(100);
     assert.deepEqual(await copyState(page), preservedCamera);
