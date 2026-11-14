@@ -7,6 +7,7 @@ import {
   simplexEvaluationResidue,
 } from '../src/cell-graph/warp-bounds';
 import { invertWarp } from '../src/cell-graph/warp-inverse';
+import { add, compare, exact } from '../src/cell-graph/rational';
 import { nextUp, nextDown, sqrtI } from '../src/cell-graph/interval';
 
 let work = 0;
@@ -105,6 +106,50 @@ const certificate = certifyWarp(
   unlimited,
 );
 assert.ok(certificate.lipschitz < 1);
+assert.throws(() => invertWarp(certificate, 100, 100, unlimited), /contraction proof rectangle/);
+for (const [qx, qy] of [
+  [nextDown(certificate.domain.xmin), 0],
+  [nextUp(certificate.domain.xmax), 0],
+  [0, nextDown(certificate.domain.ymin)],
+  [0, nextUp(certificate.domain.ymax)],
+]) {
+  assert.throws(() => invertWarp(certificate, qx, qy, unlimited), /contraction proof rectangle/);
+}
+// Q is rounded outward first. R must then contain its exact real expansion by D,
+// even when a tiny displacement is close to the board coordinate's rounding scale.
+for (const amplitude of [1e-10, 1.0000000000000002e-10, 2 ** -30]) {
+  const tiny = certifyWarp(
+    {
+      implementation: 'meshcraft-relief-query/1',
+      meshX: nextUp(4),
+      meshY: nextDown(4),
+      seed: 7,
+      metric: { cosA: 1, sinA: 0, scale: 1 },
+      warp: { amplitude, frequency: 0.1, seed: 37 },
+    },
+    unlimited,
+  );
+  for (const [board, maximum] of [
+    [nextUp(4), tiny.domain.xmax],
+    [nextDown(4), tiny.domain.ymax],
+  ]) {
+    const qmax = nextUp(board + tiny.displacement);
+    assert.ok(compare(exact(qmax), add(exact(board), exact(tiny.displacement))) >= 0);
+    assert.ok(
+      compare(exact(maximum), add(exact(qmax), exact(tiny.displacement))) >= 0,
+      'R includes the exact expansion of outward Q rather than a rounded board+2D shortcut',
+    );
+  }
+  const inverted = invertWarp(
+    tiny,
+    nextUp(4 + tiny.displacement),
+    nextUp(nextDown(4) + tiny.displacement),
+    unlimited,
+  );
+  assert.ok(inverted.x >= tiny.domain.xmin && inverted.x <= tiny.domain.xmax);
+  assert.ok(inverted.y >= tiny.domain.ymin && inverted.y <= tiny.domain.ymax);
+  assert.ok(inverted.error < 1e-7);
+}
 for (let i = 0; i < 25; i++) {
   const qx = ((i * 0.618033988749895) % 1) * 6 - 1,
     qy = ((i * 0.414213562373095) % 1) * 6 - 1;

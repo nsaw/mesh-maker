@@ -32,6 +32,9 @@ export function invertWarp(
   const K = certificate.inverseLipschitz;
   for (let iteration = 0; iteration < 256; iteration++) {
     budget.step();
+    const domain = certificate.domain;
+    if (x < domain.xmin || x > domain.xmax || y < domain.ymin || y > domain.ymax)
+      throw new Error('Warp inverse left its contraction proof rectangle');
     const [wx, wy] = certificate.evaluate(x, y);
     const residual = nextUp(Math.hypot(wx - qx, wy - qy));
     const coarse = nextUp(

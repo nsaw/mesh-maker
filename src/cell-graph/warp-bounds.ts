@@ -29,6 +29,7 @@ export interface NoiseBounds {
   readonly dyy: Interval;
 }
 export interface WarpCertificate {
+  readonly domain: Readonly<{ xmin: number; xmax: number; ymin: number; ymax: number }>;
   readonly kernel: string;
   readonly displacement: number;
   readonly lipschitz: number;
@@ -186,8 +187,16 @@ export function certifyWarp(query: ReliefQueryDescription, budget: GraphBudget):
   // 3 is an outward bound on 3*70*sqrt(2)*sqrt(.5/9)*(.5-.5/9)^4.
   const D = scaleI(interval(A), 3)[1];
   const expansion = scaleI(interval(D), 2);
-  const domainX = mulI([-expansion[1], addI(interval(query.meshX), expansion)[1]], interval(f));
-  const domainY = mulI([-expansion[1], addI(interval(query.meshY), expansion)[1]], interval(f));
+  const qmaxX = addI(interval(query.meshX), interval(D))[1],
+    qmaxY = addI(interval(query.meshY), interval(D))[1];
+  const domain = {
+    xmin: -expansion[1],
+    xmax: addI(interval(qmaxX), interval(D))[1],
+    ymin: -expansion[1],
+    ymax: addI(interval(qmaxY), interval(D))[1],
+  };
+  const domainX = mulI([domain.xmin, domain.xmax], interval(f));
+  const domainY = mulI([domain.ymin, domain.ymax], interval(f));
   const [xmin, xmax] = domainX,
     [ymin, ymax] = domainY;
   const maxInput = addI(
@@ -196,7 +205,7 @@ export function certifyWarp(query: ReliefQueryDescription, budget: GraphBudget):
   )[1];
   if (maxInput > 1e5)
     throw new Error('Simplex coordinate magnitude exceeds certificate arithmetic scope');
-  const maxWorld = addI(interval(Math.max(query.meshX, query.meshY)), expansion)[1];
+  const maxWorld = Math.max(domain.xmax, domain.ymax);
   const multiplicationError = scaleI(interval(2 ** -52), maxInput)[1];
   const sourceInputError = scaleI(interval(multiplicationError), 384)[1];
   const noiseError = sumI([
@@ -314,6 +323,7 @@ export function certifyWarp(query: ReliefQueryDescription, budget: GraphBudget):
     ];
   };
   return {
+    domain,
     kernel: kernel.implementation,
     displacement: D,
     lipschitz,
