@@ -216,7 +216,7 @@ export class NoiseGeneration {
       worker.onmessageerror = null;
       if (reusable) {
         this.idleWorker = worker;
-        const discard = () => { if (this.idleWorker === worker) this.discardIdle(); };
+        const discard = () => { if (this.idleWorker === worker && this.nextId === request.id) this.discardIdle(); };
         worker.onerror = event => { event.preventDefault(); discard(); };
         worker.onmessageerror = discard;
       } else worker.terminate();

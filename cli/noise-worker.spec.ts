@@ -80,6 +80,8 @@ function refused(outcome: NoiseOutcome): void { assert('reason' in outcome); }
   assert(!worker.terminated);
   assert.equal(commits.length, 1, 'old IDs and saved handlers cannot commit or fail the reused worker');
   worker.succeed(); const outcome = await full; success(outcome);
+  staleIdleError?.({ message: 'retired idle error after later completion', preventDefault: () => undefined } as ErrorEvent);
+  assert(!worker.terminated, 'a previous idle callback cannot retire a later idle transport');
   if ('surface' in outcome) assert.deepEqual(outcome.surface.vertices, buildNoiseSurface(changed).vertices, 'warm worker retains exact current source bytes');
   assert.equal(controller.exportBlock(changed), null);
   controller.cancel('Mode changed');
