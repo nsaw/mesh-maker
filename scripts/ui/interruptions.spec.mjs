@@ -1,4 +1,4 @@
-import { verifyPaneFocusAndNumericLinks, verifyMobileFirstUse } from './pane-regressions.mjs';
+import { verifyEditorLifecycle, verifyPaneFocusAndNumericLinks, verifyMobileFirstUse } from './pane-regressions.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
@@ -151,7 +151,7 @@ try {
   assert.equal(await page.locator('[data-reset-for="sl_sbpSafeZ"]').getAttribute('hidden'), '');
 
   // Independent desktop sessions exercise reset targets across rebuilds and gesture inputs.
-  for (const verify of [verifyPaneFocusAndNumericLinks, verifySourceOwnership, verifyCountDomains, verifySbpDefaults, verifyCameraResets, verifyCountDomains, verifyCoupledClearances, verifyOffStepDrapeDefaults, verifyProgrammaticRangeSync, verifySmallMasterRanges]) {
+  for (const verify of [verifyEditorLifecycle, verifyPaneFocusAndNumericLinks, verifySourceOwnership, verifyCountDomains, verifySbpDefaults, verifyCameraResets, verifyCountDomains, verifyCoupledClearances, verifyOffStepDrapeDefaults, verifyProgrammaticRangeSync, verifySmallMasterRanges]) {
     const regressionContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true });
     const regressionPage = await regressionContext.newPage();
     regressionPage.on('pageerror', error => errors.push(error.message));
@@ -189,7 +189,7 @@ try {
   assert.equal(await page.locator('#sponsorsPane').isVisible(), false);
   assert.equal(await page.locator('.sponsor-backdrop, .bb-banner').count(), 0);
   assert.deepEqual(errors, []);
-  process.stdout.write(JSON.stringify({ result: 'ALL OK', seed, sponsors: true, noTimedOverlayAfterMs: 90000, persistentSections: true, allClosed: true, paneScroll: true, focus: true, reset: true, sbpRebuild: true, drapeResetAliases: true, drapeMinimumBacking: true, dependentResetVisibility: true, stableSbpDefaults: true, gestureResetVisibility: true, constrainedClearanceReset: true, containedDimensionTargets: true, offStepDrapeRoundTrips: true, programmaticRangeCoherence: true, smallMasterReadout: true, discreteCountDomains: true, sourceControlOwnership: true, paneFocusAndNumericLinks: true, mobileFirstUse: true }) + '\n');
+  process.stdout.write(JSON.stringify({ result: 'ALL OK', seed, sponsors: true, noTimedOverlayAfterMs: 90000, persistentSections: true, allClosed: true, paneScroll: true, focus: true, reset: true, sbpRebuild: true, drapeResetAliases: true, drapeMinimumBacking: true, dependentResetVisibility: true, stableSbpDefaults: true, gestureResetVisibility: true, constrainedClearanceReset: true, containedDimensionTargets: true, offStepDrapeRoundTrips: true, programmaticRangeCoherence: true, smallMasterReadout: true, discreteCountDomains: true, sourceControlOwnership: true, paneFocusAndNumericLinks: true, editorLifecycle: true, mobileFirstUse: true }) + '\n');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));

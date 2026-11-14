@@ -14,19 +14,37 @@ const sectionOpen = new Map<string, boolean>();
 let sectionsInitialized = false;
 const observedSidebars = new WeakSet<HTMLElement>();
 
-export function captureSidebarView(): boolean {
+export function captureSidebarView(completedEdit?: KeyboardEvent): boolean {
   const sidebar = document.getElementById('sidebar');
   if (!sidebar) return false;
   if (!observedSidebars.has(sidebar)) {
     observedSidebars.add(sidebar);
     sidebar.addEventListener('focusin', () => { captureSidebarView(); });
     sidebar.addEventListener('input', () => { captureSidebarView(); });
+    sidebar.addEventListener('keydown', event => { captureSidebarView(event); });
   }
   const view = views[activePane];
   view.scrollTop = sidebar.scrollTop;
+  if (completedEdit?.target instanceof HTMLInputElement && completedEdit.target.classList.contains('val-edit')
+    && (completedEdit.key === 'Enter' || completedEdit.key === 'Escape')) {
+    const label = completedEdit.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && node.classList.contains('val'));
+    view.focusId = label?.closest('.control-row')?.querySelector<HTMLInputElement>('input[type="range"]')?.id ?? null;
+    view.editValue = undefined;
+  }
   const focused = document.activeElement;
   const pane = document.getElementById(activePane === 'controls' ? 'controlsPane' : 'sponsorsPane');
-  if (!(focused instanceof HTMLElement) || !pane?.contains(focused)) return false;
+  if (!(focused instanceof HTMLElement) || !pane?.contains(focused)) {
+    const label = view.focusId ? document.getElementById(view.focusId) : null;
+    if (view.editValue !== undefined && label?.classList.contains('val') && !label.querySelector('.val-edit')) {
+      const draft = view.editValue.trim() ? Number(view.editValue) : NaN;
+      // Valid navigation blur may reopen its committed editor; rejected/clamped text must not return.
+      if (!Number.isFinite(draft) || draft !== Number(label.textContent)) {
+        view.editValue = undefined;
+        view.focusId = label.closest('.control-row')?.querySelector<HTMLInputElement>('input[type="range"]')?.id ?? null;
+      }
+    }
+    return false;
+  }
   view.focusId = focused.id || focused.closest<HTMLElement>('[id]')?.id || null;
   view.editValue = focused instanceof HTMLInputElement && focused.classList.contains('val-edit') ? focused.value : undefined;
   return true;
@@ -44,7 +62,7 @@ export function restoreSidebarView(focus = true): boolean {
       if (view.editValue !== undefined && element.classList.contains('val')) {
         element.click();
         const input = element.querySelector('input');
-        if (input) input.value = view.editValue;
+        if (input) { input.value = view.editValue; captureSidebarView(); }
       } else element.focus({ preventScroll: true });
       restored = document.activeElement === element || element.contains(document.activeElement);
     }
