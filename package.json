@@ -31,7 +31,8 @@
     "test:noise-worker": "tsx cli/noise-worker.spec.ts",
     "test:relief-project": "tsx cli/relief-project.spec.ts",
     "test:noise-browser": "node scripts/test-noise-browser.mjs",
-    "test:export-authority": "node scripts/test-export-authority.mjs"
+    "test:export-authority": "node scripts/test-export-authority.mjs",
+    "test:cell-graph": "tsx cli/cell-graph.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
