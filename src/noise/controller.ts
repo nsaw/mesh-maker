@@ -1,4 +1,4 @@
-import { buildNoiseSurface, noiseSurfaceParams, type NoiseSurface, type NoiseSurfaceParams } from './surface';
+import { publishReliefSource, buildNoiseSurface, noiseSurfaceParams, type NoiseSurface, type NoiseSurfaceParams } from './surface';
 import { unpackNoiseSurface, type GenerationQuality, type NoiseWorkerInput, type NoiseWorkerOutput } from './messages';
 import { isChunkLoadError, UPDATED_MESSAGE, updatedSinceLoad } from '../stale-build';
 
@@ -84,6 +84,12 @@ export class NoiseGeneration {
   }
 
   get displayPending(): boolean { return this.tracked && this.full === null; }
+  /** Only completed full-resolution producer metadata may initialize an editing document. */
+  completedReliefSource(): NonNullable<NoiseSurface['reliefSource']> | null {
+    const source = this.full?.reliefSource;
+    return source && this.params && !this.exportBlock(this.params) ? publishReliefSource(source, source.params) : null;
+  }
+
   get failed(): boolean { return this.error !== null; }
   get completionToken(): string { return `${this.revision}:${this.gesture}`; }
   isRevisionCurrent(revision: number): boolean { return revision === this.revision; }

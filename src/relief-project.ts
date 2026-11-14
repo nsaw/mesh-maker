@@ -128,7 +128,9 @@ export function projectSurfaceParams(project: ReliefProject, revision: number): 
   return noiseSurfaceParams({...project.params, reliefSites: project.sites, reliefRevision: revision});
 }
 export function captureReliefProject(surface: NoiseSurface): ReliefProject {
-  const source = surface.reliefSource;
+  return captureReliefSourceProject(surface.reliefSource);
+}
+export function captureReliefSourceProject(source: NoiseSurface['reliefSource']): ReliefProject {
   if (!source || source.params.noiseType !== 'voronoi-relief') throw new Error('Project v1 only supports procedural Voronoi relief');
   const {reliefSites: _sites, reliefRevision: _revision, ...settings} = source.params;
   const copy = copyReliefSource(source);
