@@ -32,6 +32,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:cli
       - run: npm run test:relief
+      - run: npm run test:noise-historical-oracle
       - run: npm run test:relief-near-ties
       - run: npm run test:relief-near-ties-mutants
       - run: npm run test:native-distance-consumers
