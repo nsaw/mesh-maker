@@ -179,7 +179,7 @@ function updateResetVisibility(button: HTMLButtonElement, control: HTMLInputElem
   let same = current === defaultValue;
   if (control instanceof HTMLInputElement && control.type === 'range') {
     const effectiveDefault = clampRange(control, Number(defaultValue));
-    same = Math.abs(readRangeValue(control) - effectiveDefault) <= Number.EPSILON * 16 * Math.max(1, Math.abs(effectiveDefault));
+    same = readRangeValue(control) === effectiveDefault;
   }
   button.hidden = same || control.disabled;
 }

@@ -117,7 +117,7 @@ function buildSliderLabel(label: string, valueId: string, valueText: string, bad
 }
 
 function slider(key: string, label: string, min: number, max: number, step: number, badgeText = ''): HTMLDivElement {
-  const value = STATE[key as keyof typeof STATE] as number;
+  const value = STATE.mode === 'drape' && key === 'baseThickness' ? STATE.drapeStock : STATE[key as keyof typeof STATE] as number;
   const row = createElement('div', 'control-row');
   const controlLabel = buildSliderLabel(label, `val_${key}`, '', badgeText);
   const input = createElement('input');
