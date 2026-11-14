@@ -47,6 +47,7 @@
     "test:fit-frame": "tsx cli/fit-frame.spec.ts",
     "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs",
     "test:relief-editor": "tsx cli/relief-editor.spec.ts",
+    "test:relief-editor-transport": "node scripts/ui/relief-editor-transport.spec.mjs",
     "test:relief-editor-navigation": "node scripts/ui/relief-editor-navigation.spec.mjs",
     "test:relief-editor-browser": "node scripts/ui/relief-editor.spec.mjs",
     "test:cell-graph": "tsx cli/cell-graph.spec.ts",

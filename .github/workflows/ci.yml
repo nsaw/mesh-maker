@@ -70,6 +70,7 @@ jobs:
       - run: npm run test:relief-link-browser
       - run: npm run test:relief-editor-browser
       - run: npm run test:relief-editor-navigation
+      - run: npm run test:relief-editor-transport
       - run: npm run test:generator-controls
 
   preset_export_list:
