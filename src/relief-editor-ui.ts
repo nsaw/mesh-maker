@@ -1,3 +1,4 @@
+import { syncRange } from './slider-utils';
 import { STATE, type MeshState } from './state';
 import { NOISE_SURFACE_KEYS } from './noise/surface';
 import { noiseGeneration } from './noise/controller';
@@ -14,6 +15,7 @@ export let selectedCell: number | null = null;
 export let cellTool: 'move' | 'add' | 'erase' = 'move';
 let applied = '';
 let ready = false;
+let controlGesture: string | null = null;
 let editorChanged: () => void = () => undefined;
 export function setEditorChangeListener(callback: () => void): void { editorChanged = callback; }
 export function selectCell(id: number | null): void { selectedCell = id; syncCellEditor(); editorChanged(); }
@@ -23,6 +25,15 @@ export function restoreReliefDocument(): void {
   if (!project || STATE.noiseType !== 'voronoi-relief') return;
   Object.assign(STATE, project.params, {reliefSites: project.sites, reliefRevision: reliefEditor.revision});
   applied = encodeReliefProject(project);
+}
+export function beginReliefControlGesture(key: string): void {
+  if (!editorIsActive() || reliefEditor.gesturing || !NOISE_SURFACE_KEYS.some(candidate => candidate === key)) return;
+  controlGesture = key; reliefEditor.beginGesture();
+}
+export function endReliefControlGesture(key: string, cancel = false): void {
+  if (controlGesture !== key) return;
+  controlGesture = null;
+  if (cancel) reliefEditor.cancelGesture(); else reliefEditor.commitGesture();
 }
 /** Controls call this before mutating STATE. A staged layout never becomes the export source. */
 export function changeReliefParams(patch: Partial<ReliefProjectParams>): boolean {
@@ -126,6 +137,17 @@ function saveProject(): void {
 }
 export function syncCellEditor(): void {
   const project = reliefEditor.current, active = editorIsActive();
+  if (active && project) {
+    const settings = reliefEditor.pendingParams()!;
+    for (const key of NOISE_SURFACE_KEYS) {
+      if (key === 'reliefSites' || key === 'reliefRevision') continue;
+      const control = document.getElementById(`sl_${key}`);
+      const value = settings[key];
+      if (control instanceof HTMLInputElement && control.type === 'range' && typeof value === 'number') syncRange(control, value);
+      else if (control instanceof HTMLSelectElement) control.value = String(value);
+    }
+    const algorithm = document.getElementById('selNoiseType') as HTMLSelectElement | null; if (algorithm) algorithm.value = settings.noiseType;
+  }
   const status = document.getElementById('cellEditorStatus');
   if (status) status.textContent = reliefEditor.running ? 'Preparing cells in Worker. Current project kept until complete.' : project
     ? `${project.sites.ids.length} frozen cells. ${reliefEditor.dirty ? 'Unsaved changes.' : 'Saved.'}${reliefEditor.hasPending ? ' Layout changes pending. Apply replaces cell positions.' : ''}`
@@ -150,6 +172,7 @@ export function syncCellEditor(): void {
 export function setupCellEditor(): void {
   if (ready) return; ready = true;
   reliefEditor.onChange = () => {
+    if (!reliefEditor.gesturing) controlGesture = null;
     const project = reliefEditor.current;
     if (editorIsActive() && project) {
       const encoded = encodeReliefProject(project);

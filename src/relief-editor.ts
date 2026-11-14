@@ -1,15 +1,9 @@
 import { captureReliefSourceProject, copyReliefProject, parseReliefProject, ReliefProjectHistory, MAX_PROJECT_BYTES, type ReliefProject, type ReliefProjectParams, type ProjectSave } from './relief-project';
-import { describeReliefQuery, sampleReliefParamsFromState } from './noise/voronoi-relief';
+import { RELIEF_PLACEMENT_KEYS, describeReliefQuery, sampleReliefParamsFromState } from './noise/voronoi-relief';
 import { editReliefSite } from './noise/relief-sites';
 import type { NoiseSurface } from './noise/surface';
 
-export const PLACEMENT_KEYS = new Set<keyof ReliefProjectParams>([
-  'noiseType', 'meshX', 'meshY', 'seed', 'reliefCellSize', 'reliefJitter', 'reliefRelaxIterations',
-  'reliefDepthVariation', 'reliefDensityStrength', 'reliefDensityNoise', 'reliefDensityNoiseFreq', 'reliefCellSizeGradient',
-  'reliefRadialFociCount', 'reliefRadialFocus1X', 'reliefRadialFocus1Y', 'reliefRadialFocus2X', 'reliefRadialFocus2Y',
-  'reliefRadialFocus3X', 'reliefRadialFocus3Y', 'reliefRadialStrength', 'reliefRadialFalloff', 'reliefRadialGrow', 'reliefRadialWarp', 'reliefRadialMode',
-  'distortion', 'warpFreq', 'reliefAttractorMode', 'reliefAttractorX', 'reliefAttractorY', 'reliefAttractorRadius', 'reliefAttractorFalloff',
-]);
+export const PLACEMENT_KEYS = new Set<keyof ReliefProjectParams>(['noiseType', ...RELIEF_PLACEMENT_KEYS]);
 export function projectWithParams(project: ReliefProject, patch: Partial<ReliefProjectParams>): ReliefProject {
   const params = {...project.params, ...patch};
   const rows = Math.max(4, Math.round(params.resolution * params.meshY / params.meshX));
@@ -26,7 +20,6 @@ export interface EditorJobs {
 /** One owner for authoring revisions, pending placement, file races and immutable history. */
 export class ReliefEditor {
   private history: ReliefProjectHistory | null = null;
-  private pending: Partial<ReliefProjectParams> = {};
   private epoch = 0;
   private importSequence = 0;
   private gesture = false;
@@ -38,9 +31,10 @@ export class ReliefEditor {
   get dirty(): boolean { return this.history?.dirty ?? false; }
   get canUndo(): boolean { return this.history?.canUndo ?? false; }
   get canRedo(): boolean { return this.history?.canRedo ?? false; }
+  get gesturing(): boolean { return this.gesture; }
   get running(): boolean { return this.busy; }
-  get hasPending(): boolean { return Object.keys(this.pending).length > 0; }
-  pendingValue(key: keyof ReliefProjectParams): ReliefProjectParams[typeof key] | undefined { return this.pending[key]; }
+  get hasPending(): boolean { return Object.keys(this.history?.pending ?? {}).length > 0; }
+  pendingValue(key: keyof ReliefProjectParams): ReliefProjectParams[typeof key] | undefined { return this.history?.pending[key]; }
   private changed(): void { this.epoch++; this.importSequence++; this.jobs.cancel(); this.busy = false; this.onChange(); }
   navigation(): void { this.cancelGesture(); this.changed(); }
   freeze(source: NonNullable<NoiseSurface['reliefSource']>): void {
@@ -50,13 +44,15 @@ export class ReliefEditor {
   }
   stage(patch: Partial<ReliefProjectParams>): void {
     if (!this.history) return;
-    this.pending = {...this.pending, ...patch}; this.changed();
+    this.history.stage(patch); this.changed();
   }
-  pendingParams(): ReliefProjectParams | null { return this.history ? {...this.history.current.params, ...this.pending} : null; }
-  discardPending(): void { this.pending = {}; this.changed(); }
+  pendingParams(): ReliefProjectParams | null { return this.history ? {...this.history.current.params, ...this.history.pending} : null; }
+  discardPending(): void { this.history?.stage({}, true); this.changed(); }
   updateParams(patch: Partial<ReliefProjectParams>): void {
     if (!this.history) return;
-    this.history.replace(projectWithParams(this.history.current, patch)); this.changed();
+    const candidate = projectWithParams(this.history.current, patch);
+    if (this.gesture) this.history.updateGesture(candidate); else this.history.replace(candidate);
+    this.changed();
   }
   beginGesture(): void {
     if (!this.history || this.gesture) throw new Error('Freeze cells before editing');
@@ -70,7 +66,7 @@ export class ReliefEditor {
   }
   moveHandle(patch: Partial<ReliefProjectParams>): void {
     if (!this.history || !this.gesture) throw new Error('Start a cell gesture first');
-    this.history.updateGesture(projectWithParams(this.history.current, patch)); this.changed();
+    this.history.stage(patch); this.changed();
   }
   commitGesture(): void { if (this.gesture) { this.history!.commitGesture(); this.gesture = false; this.onChange(); } }
   cancelGesture(): void { if (this.gesture) { this.history!.cancelGesture(); this.gesture = false; this.changed(); } }
@@ -88,8 +84,8 @@ export class ReliefEditor {
     project.sites.pinned[index] = Number(pinned);
     this.history.replace(project); this.changed();
   }
-  undo(): void { this.cancelGesture(); if (this.history?.undo()) { this.pending = {}; this.changed(); } }
-  redo(): void { this.cancelGesture(); if (this.history?.redo()) { this.pending = {}; this.changed(); } }
+  undo(): void { this.cancelGesture(); if (this.history?.undo()) { this.changed(); } }
+  redo(): void { this.cancelGesture(); if (this.history?.redo()) { this.changed(); } }
   save(): ProjectSave { if (!this.history) throw new Error('Freeze cells before saving'); return this.history.captureSave(); }
   markSaved(save: ProjectSave): boolean { const saved = this.history?.markSaved(save) ?? false; this.onChange(); return saved; }
   async open(text: string): Promise<boolean> {
@@ -106,10 +102,10 @@ export class ReliefEditor {
       const candidate = parseReliefProject(text);
       await this.jobs.preflight(copyReliefProject(candidate));
       if (sequence !== this.importSequence || epoch !== this.epoch || this.gesture) return false;
-      if (this.history) this.history.replace(candidate);
+      if (this.history) this.history.replace(candidate, this.history.revision, true);
       else this.history = new ReliefProjectHistory(candidate);
       this.history.markSaved(this.history.captureSave());
-      this.pending = {}; this.changed(); return true;
+      this.changed(); return true;
     } finally { if (sequence === this.importSequence) { this.busy = false; this.onChange(); } }
   }
   async relax(): Promise<boolean> {
@@ -120,7 +116,7 @@ export class ReliefEditor {
   async apply(): Promise<boolean> {
     const project = this.current;
     if (!project || this.gesture) throw new Error('Finish editing before applying a layout');
-    return this.run(() => this.jobs.generate({...project.params, ...this.pending}));
+    return this.run(() => this.jobs.generate({...project.params, ...this.history!.pending}));
   }
   private async run(job: () => Promise<ReliefProject>): Promise<boolean> {
     const epoch = this.epoch;
@@ -128,7 +124,7 @@ export class ReliefEditor {
     try {
       const candidate = await job();
       if (epoch !== this.epoch) return false;
-      this.history!.replace(candidate); this.pending = {}; this.changed(); return true;
+      this.history!.replace(candidate, this.history!.revision, true); this.changed(); return true;
     } finally { if (epoch === this.epoch) { this.busy = false; this.onChange(); } }
   }
 }

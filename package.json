@@ -44,7 +44,8 @@
     "test:cell-graph": "tsx cli/cell-graph.spec.ts",
     "test:cell-graph-warp": "tsx cli/cell-graph-warp.spec.ts",
     "test:cell-graph-bounds": "tsx cli/cell-graph-bounds.spec.ts",
-    "test:cell-graph-worker": "tsx cli/cell-graph-worker.spec.ts"
+    "test:cell-graph-worker": "tsx cli/cell-graph-worker.spec.ts",
+    "test:relief-placement": "tsx cli/relief-placement.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

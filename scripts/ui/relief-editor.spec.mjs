@@ -113,6 +113,38 @@ try {
   await page.screenshot({path: 'screenshots/playwright/relief-editor-1440.png'});
   assert.deepEqual(errors, []);
   await page.close();
+  const handlePage = await browser.newPage({viewport: {width: 1440, height: 900}});
+  await handlePage.route(/^https:\/\//, route => route.abort());
+  const handleConfig = {...config, reliefRadialFociCount: 1, reliefRadialFocus1X: 0.3, reliefRadialFocus1Y: 0.5,
+    reliefAttractorMode: 'point', reliefAttractorX: 0.7, reliefAttractorY: 0.7, reliefDensityStrength: 1.8};
+  await handlePage.goto(url.split('?')[0] + '?c=' + Buffer.from(JSON.stringify(handleConfig)).toString('base64url'));
+  await idle(handlePage); await handlePage.click('#btnFreezeCells'); await idle(handlePage); await handlePage.click('#btnZoomExtents');
+  const handleInitial = await save(handlePage);
+  for (const [xKey, yKey] of [['reliefRadialFocus1X', 'reliefRadialFocus1Y'], ['reliefAttractorX', 'reliefAttractorY']]) {
+    const startHandle = await point(handlePage, handleInitial.params[xKey] * 8, handleInitial.params[yKey] * 6);
+    await handlePage.mouse.move(startHandle.x, startHandle.y); await handlePage.mouse.down();
+    await handlePage.mouse.move(startHandle.x + startHandle.inch * 1.5, startHandle.y, {steps: 6}); await handlePage.mouse.up();
+    assert.match(await handlePage.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+    const handlePending = await save(handlePage);
+    assert.deepEqual(handlePending.sites, handleInitial.sites); assert.deepEqual(handlePending.params, handleInitial.params, 'a dragged placement handle remains unapplied in an exact saved source');
+    const pendingX = Number(await handlePage.locator('#sl_' + xKey).inputValue());
+    assert(Math.abs(pendingX - handleInitial.params[xKey] - 1.5 / 8) < 0.01);
+    await handlePage.click('#btnCellUndo'); assert.doesNotMatch(await handlePage.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+    assert(await handlePage.locator('#btnCellUndo').isDisabled(), 'one handle gesture is one checkpoint');
+    await handlePage.click('#btnCellRedo'); assert.equal(Number(await handlePage.locator('#sl_' + xKey).inputValue()), pendingX);
+    const pendingPoint = await point(handlePage, pendingX * 8, handleInitial.params[yKey] * 6);
+    await handlePage.mouse.move(pendingPoint.x, pendingPoint.y); await handlePage.mouse.down();
+    await handlePage.mouse.move(pendingPoint.x - pendingPoint.inch / 3, pendingPoint.y);
+    await handlePage.locator('#cellOverlay').dispatchEvent('pointercancel', {pointerId: 1, pointerType: 'mouse'}); await handlePage.mouse.up();
+    assert.equal(Number(await handlePage.locator('#sl_' + xKey).inputValue()), pendingX, 'cancel restores the prior pending handle position');
+    await handlePage.click('#btnCellApply'); await handlePage.waitForFunction(() => !document.getElementById('cellEditorStatus')?.textContent?.includes('Preparing')); await idle(handlePage);
+    const appliedHandle = await save(handlePage);
+    assert.equal(appliedHandle.params[xKey], pendingX); assert.notDeepEqual(appliedHandle.sites, handleInitial.sites, 'Apply replaces the layout from the pending handle');
+    await handlePage.click('#btnCellUndo'); await idle(handlePage); assert.deepEqual((await save(handlePage)).sites, handleInitial.sites);
+    assert.match(await handlePage.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+    await handlePage.click('#btnCellUndo'); assert.doesNotMatch(await handlePage.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+  }
+  await handlePage.close();
   for (const width of [390, 430]) {
     const phone = await browser.newPage({viewport: {width, height: 664}, isMobile: true, hasTouch: true});
     await phone.route(/^https:\/\//, route => route.abort()); await phone.goto(url); await idle(phone);

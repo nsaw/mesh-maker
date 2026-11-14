@@ -1,4 +1,4 @@
-import { buildCellEditor, changeReliefParams, reliefControlValue, restoreReliefDocument } from './relief-editor-ui';
+import { buildCellEditor, beginReliefControlGesture, endReliefControlGesture, changeReliefParams, reliefControlValue, restoreReliefDocument } from './relief-editor-ui';
 import { syncMobilePanes } from './mobile-layout';
 import { noiseGeneration } from './noise/controller';
 import { numericDomain } from './numeric-domain';
@@ -712,15 +712,16 @@ function wireControls(): void {
     const finish = (): void => {
       pointerDown = false;
       endNoiseGesture(key);
+      endReliefControlGesture(key);
       clearCompletion();
       if (drapeControlEffect(key)) return;
       if (STATE.mode === 'drape' && ['baseThickness', 'meshX', 'meshY'].includes(key)) return;
       if (controlIsReadOnly(key)) return;
       debouncedGenerate(key, 'full');
     };
-    sl.addEventListener('pointerdown', () => { pointerDown = true; clearCompletion(); beginNoiseGesture(key); });
+    sl.addEventListener('pointerdown', () => { pointerDown = true; clearCompletion(); beginNoiseGesture(key); beginReliefControlGesture(key); });
     sl.addEventListener('pointerup', finish);
-    sl.addEventListener('pointercancel', finish);
+    sl.addEventListener('pointercancel', () => { endReliefControlGesture(key, true); finish(); });
     sl.addEventListener('lostpointercapture', () => { if (pointerDown) finish(); });
     sl.addEventListener('change', finish);
     sl.addEventListener('input', () => {

@@ -10,14 +10,14 @@ type Handle = {x: number; y: number; label: string; xKey: keyof ReliefProjectPar
 let canvas: HTMLCanvasElement;
 let installed = false;
 function handles(): Handle[] {
-  const p = reliefEditor.current?.params;
+  const p = reliefEditor.pendingParams();
   if (!p) return [];
   const out: Handle[] = [];
-  if (p.reliefAttractorMode !== 'none') out.push({x: p.reliefAttractorX * p.meshX, y: p.reliefAttractorY * p.meshY, label: 'Anchor', xKey: 'reliefAttractorX', yKey: 'reliefAttractorY'});
+  if (p.reliefAttractorMode !== 'none') out.push({x: p.reliefAttractorX * p.meshX, y: p.reliefAttractorY * p.meshY, label: `Anchor${reliefEditor.hasPending ? ' (pending)' : ''}`, xKey: 'reliefAttractorX', yKey: 'reliefAttractorY'});
   for (const i of [1, 2, 3] as const) {
     if (i > p.reliefRadialFociCount) break;
     const xKey = `reliefRadialFocus${i}X` as const, yKey = `reliefRadialFocus${i}Y` as const;
-    out.push({x: p[xKey] * p.meshX, y: p[yKey] * p.meshY, label: `Focus ${i}`, xKey, yKey});
+    out.push({x: p[xKey] * p.meshX, y: p[yKey] * p.meshY, label: `Focus ${i}${reliefEditor.hasPending ? ' (pending)' : ''}`, xKey, yKey});
   }
   return out;
 }
@@ -98,8 +98,8 @@ export function setupCellOverlay(): void {
       if (cellTool === 'add') {
         const q = world(event); reliefEditor.beginGesture(); drag = {id: event.pointerId}; reliefEditor.edit({kind: 'add', ...q}); selectCell(reliefEditor.current!.sites.ids.at(-1)!); return;
       }
-      const handle = handles().find(handle => { const q = planToScreen(handle.x, handle.y); return Math.hypot(q.x - p.x, q.y - p.y) <= 14; });
-      if (cellTool === 'move' && handle && hit === null) { reliefEditor.beginGesture(); drag = {id: event.pointerId, handle}; return; }
+      const handle = handles().find(handle => { const q = planToScreen(handle.x, handle.y); return Math.hypot(q.x - p.x, q.y - p.y) <= (event.pointerType === 'touch' ? 22 : 14); });
+      if (cellTool === 'move' && handle) { reliefEditor.beginGesture(); drag = {id: event.pointerId, handle}; return; }
       selectCell(hit);
       if (hit === null) return;
       if (cellTool === 'erase') { reliefEditor.beginGesture(); drag = {id: event.pointerId}; reliefEditor.edit({kind: 'erase', id: hit}); selectCell(null); return; }
