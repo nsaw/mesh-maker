@@ -14,7 +14,7 @@ const fixture = JSON.parse(readFileSync(new URL('./fixtures/noise-surface-baseli
   source: string;
   fixtures: { name: string; settings: object; hash: string; cols: number; rows: number; truncatedFrom: number; crestClipStatus: string }[];
 };
-assert.equal(fixture.source, '15237baf-daeaf3c8-8a930736-73acd622-ce984577');
+assert.equal(fixture.source, '859c97ea-inline-complete-support-exact-order');
 for (const item of fixture.fixtures) {
   Object.assign(STATE, DEFAULTS, item.settings);
   const params = noiseSurfaceParams(STATE);
@@ -210,6 +210,21 @@ function refused(outcome: NoiseOutcome): void { assert('reason' in outcome); }
   workers[2].succeed(); success(await nextPreview);
   assert.equal(controller.exportBlock(changed), NOISE_PENDING, 'an interrupted full export never certifies a preview');
   controller.cancel();
+}
+// Synchronous failure retires outstanding waiters and blocks a prior completed source.
+{
+  const {controller,workers}=fakeController();
+  controller.acceptSync(params,scalar);
+  controller.failSync(params,'Synchronous sampler failure');
+  assert.match(controller.exportBlock(params)??'',/Synchronous sampler failure/);
+  assert(controller.failed);
+  const pending=controller.start(changed,'full');
+  controller.failSync(changed,'Replacement failed');
+  refused(await pending); assert(workers[0].terminated);
+  workers[0].succeed();
+  assert.match(controller.exportBlock(changed)??'',/Replacement failed/);
+  controller.acceptSync(changed,scalar);
+  assert.equal(controller.exportBlock(changed),null);
 }
 // Synchronous consumers must refuse a stale generated source too.
 Object.assign(STATE, DEFAULTS, { resolution: 8 }); generateNoiseMesh();

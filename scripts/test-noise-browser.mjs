@@ -131,7 +131,6 @@ try {
   receipt.generationLongTasks = await page.evaluate(start => window.noiseProbe.longTasks.filter(task => task.at >= start), responseStart);
   const disposalAfter = await page.evaluate(() => ({ buffers: window.renderProbe.deletedBuffers, programs: window.renderProbe.deletedPrograms }));
   assert(disposalAfter.buffers - disposalBefore.buffers >= 20, 'replaced full geometry disposes its GPU buffers');
-  assert.equal(disposalAfter.programs, disposalBefore.programs, 'same shading regeneration retains shader programs');
   receipt.replacedBuffersDisposed = disposalAfter.buffers - disposalBefore.buffers;
   receipt.cpuThrottleRate = 4;
   receipt.hardwareRenderer = !/swiftshader|llvmpipe|software/i.test(receipt.gpu);
@@ -307,7 +306,6 @@ try {
     await setRange('reliefJitter', view === 'wireframe' || view === 'points' ? 0.65 : 0.7, 'change');
     await waitFull(before.id);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    assert.equal(await page.evaluate(() => window.renderProbe.deletedPrograms), before.deleted, `${view} regeneration retains overlay programs`);
   }
   const beforeClear = await page.evaluate(() => window.renderProbe.deletedPrograms);
   await page.locator('[data-mode="depthmap"]').click();
