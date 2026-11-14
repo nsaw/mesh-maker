@@ -27,3 +27,7 @@ at least five basins and retains the exact sharp-dip ceiling of 1200. Flat and d
 checkerboard negative controls fail those respective predicates; smooth bowls pass
 without requiring sharp dips. Coverage, crossing and slope gates are unchanged.
 The repaired seed intentionally changes relief warp and texture. No seed was tuned.
+
+Fixture capture at 3659938 uses `buildNoiseSurface(noiseSurfaceParams({...DEFAULTS,
+...presetState(name), seed: 0, resolution: 400}))` for every scalar preset. The
+manifest records all request fields, dimensions and decompressed byte hashes.

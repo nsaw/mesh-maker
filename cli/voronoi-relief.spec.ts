@@ -1146,7 +1146,7 @@ function measureFocusEnclosure(
   const flatControl = Array.from({length: 240}, () => Array<number>(120).fill(0));
   const slivers = Array.from({length: 240}, (_, j) => Array.from({length: 120}, (_, i) => (i + j) % 2 ? .1 : -.1));
   const smoothBowls = Array.from({length: 240}, (_, j) => Array.from({length: 120}, (_, i) =>
-    Math.cos((i + .2) * Math.PI / 12) + Math.cos((j + .3) * Math.PI / 12)));
+    .1 * (Math.cos((i + .2) * Math.PI / 12) + Math.cos((j + .3) * Math.PI / 12))));
   assert(countLocalMinima(flatControl, 0) < 5, 'flat negative control fails the basin lower bound');
   assert(countLocalMinima(slivers) > 1200, 'dense sliver negative control fails the unchanged sharp-dip ceiling');
   assert(countLocalMinima(smoothBowls, 0) >= 5 && countLocalMinima(smoothBowls) === 0,
