@@ -66,7 +66,7 @@ meshcraft/
 │   │   ├── pipeline.ts        #   figure -> drape -> 3:4 relief heights (12 x 16 in by default)
 │   │   └── worker.ts          #   Worker entry (messages.ts)
 │   ├── depth-estimate.ts      # Optional in-browser monocular depth (Depth-Anything-V2-small)
-│   ├── slider-utils.ts        # Click-to-edit slider values, step-aware value formatting
+│   ├── slider-utils.ts        # Shared exact ranges, nominal keyboard steps, numeric edits and resets
 │   ├── render.ts              # Three.js WebGL viewport: surface, wireframe, points, enclosure,
 │   │                          #   elevation or neutral surface material
 │   ├── export.ts              # Export dispatcher: STL (binary/ASCII), OBJ, 3DM, heightmap PNG
@@ -79,7 +79,8 @@ meshcraft/
 │   ├── toolbar.ts             # Mode tabs, toolbar buttons, Copy Link, format-aware controls
 │   ├── stats.ts               # zoomExtents, updateStats, format-aware overlay
 │   ├── toast.ts               # Toast notifications
-│   ├── sponsor.ts             # Sponsor modal + scroll-to-export
+│   ├── sidebar-state.ts       # Pane scroll/focus and persistent section state
+│   ├── sponsor.ts             # Explicit Sponsors pane + scroll-to-export
 │   └── sbp/                   # Shared STL-to-SBP pipeline (web + CLI, zero Node deps)
 │       ├── types.ts           # ToolDef, SbpConfig, ToolpathMove, ToolpathSection
 │       ├── tools.ts           # Embedded ATC tool database + default tool config
