@@ -860,6 +860,8 @@ class VoronoiReliefNoise(object):
     # v21.1 minimum feature floors — PHYSICAL constants (tool-radius scale), never
     # derived from sample pitch (geometry must not change shape with grid resolution).
     WALL_MIN_PHYS = 0.3
+    CELL_MEASUREMENT_PITCH_IN = WALL_MIN_PHYS / 4.0
+    CELL_MEASUREMENT_MAX = 320000
     CROWN_MIN_PHYS = 0.25
     # v23 membrane cushions: fixed SOR sweep count for determinism.
     MEMBRANE_SWEEPS = 80
@@ -1322,13 +1324,36 @@ class VoronoiReliefNoise(object):
         radius_sum = [0.0] * n_sites
         radius_n = [0] * n_sites
         inradius = [0.0] * n_sites
-        for idx0 in range(rows * cols):
-            f1, f2, f3, f4, idx, idx2, idx3, idx4 = self._nearest_three(sites, wx_arr[idx0], wy_arr[idx0], cosA, sinA, aniso_scale)
-            radius_sum[idx] += f1; radius_n[idx] += 1
-            db = boundary_dist(f1, f2, f3, f4, idx, idx2, idx3, idx4, wx_arr[idx0], wy_arr[idx0])
-            if db > inradius[idx]: inradius[idx] = db
+        # Physical quadrature, independent of output resolution; cap panel work and
+        # query every retained site center so a narrow cell cannot disappear.
+        measure_cols = max(2, int(math.ceil(p['mesh_x'] / self.CELL_MEASUREMENT_PITCH_IN)) + 1)
+        measure_rows = max(4, int(math.ceil(p['mesh_y'] / self.CELL_MEASUREMENT_PITCH_IN)) + 1)
+        if measure_cols * measure_rows > self.CELL_MEASUREMENT_MAX:
+            scale = math.sqrt(float(self.CELL_MEASUREMENT_MAX) / (measure_cols * measure_rows))
+            measure_cols = min(self.CELL_MEASUREMENT_MAX // 4, max(2, int(math.floor(measure_cols * scale))))
+            measure_rows = min(self.CELL_MEASUREMENT_MAX // measure_cols, max(4, int(math.floor(measure_rows * scale))))
+        for j in range(measure_rows):
+            for i in range(measure_cols):
+                x = i / float(measure_cols - 1) * p['mesh_x']
+                y = j / float(measure_rows - 1) * p['mesh_y']
+                qx, qy = warp_fn(x, y) if warp_fn is not None else (x, y)
+                f1, f2, f3, f4, idx, idx2, idx3, idx4 = self._nearest_three(sites, qx, qy, cosA, sinA, aniso_scale)
+                radius_sum[idx] += f1; radius_n[idx] += 1
+                db = boundary_dist(f1, f2, f3, f4, idx, idx2, idx3, idx4, qx, qy)
+                if db > inradius[idx]: inradius[idx] = db
+        geometric_owner = [0] * n_sites
         for k in range(n_sites):
-            sites[k][2] = (radius_sum[k] / radius_n[k]) * 2.0 if radius_n[k] > 0 else p['cell_size']
+            x, y = sites[k][:2]
+            f1, f2, f3, f4, owner, i2, i3, i4 = self._nearest_three(sites, x, y, cosA, sinA, aniso_scale)
+            geometric_owner[k] = owner
+            anchor = boundary_dist(f1, f2, f3, f4, owner, i2, i3, i4, x, y)
+            inradius[k] = max(inradius[k], anchor)
+            sites[k][2] = (radius_sum[k] / radius_n[k]) * 2.0 if radius_n[k] > 0 else 4.0 * anchor / 3.0
+        for k in range(n_sites):
+            owner = geometric_owner[k]
+            if owner != k:
+                sites[k][2] = sites[owner][2]
+                inradius[k] = inradius[owner]
         # v17 size-depth coupling normalizes against the MEDIAN actual cell radius.
         sorted_radii = sorted(s2[2] for s2 in sites)
         median_radius = max(0.05, sorted_radii[len(sorted_radii) // 2])
