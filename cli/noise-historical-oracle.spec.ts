@@ -23,6 +23,8 @@ bits.setBigUint64(0, word + 65n, true);
 assert.throws(() => assertHistoricalCoordinates([[bits.getFloat64(0, true)]], [[2 ** -10]], '65 ULP'), /historical coordinate/);
 assert.throws(() => assertHistoricalCoordinates([[NaN]], [[0.5]], 'NaN'), /finite/);
 assert.throws(() => assertHistoricalCoordinates([[Infinity]], [[0.5]], 'Infinity'), /finite/);
+assert.throws(() => assertHistoricalCoordinates([[-Infinity]], [[0.5]], 'negative Infinity'), /finite/);
+assert.throws(() => assertHistoricalCoordinates([[-bits.getFloat64(0, true)]], [[-(2 ** -10)]], 'negative 65 ULP'), /historical coordinate/);
 assert.throws(() => assertHistoricalCoordinates([], [[0.5]], 'missing row'), /row count/);
 assert.throws(() => assertHistoricalCoordinates([[]], [[0.5]], 'missing column'), /column count/);
 assert.throws(() => assertHistoricalCoordinates([[1e10 + 0.000001]], [[1e10]], 'absolute bound'), /historical coordinate/);
