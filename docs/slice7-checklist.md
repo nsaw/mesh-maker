@@ -45,3 +45,9 @@ The Simplex runtime exposes `describeKernel()` as copied, deeply frozen permutat
 and 2D-gradient data for independent warp certification. Its explicit implementation
 tag is `meshcraft-simplex2-fisher-yates-mulberry32-v1`; downstream query identities
 must include the changed kernel identity. This metadata API does not alter sampling.
+
+Extraction fixtures were refreshed from source checkpoint 109e268 after relative-plane
+integration. The capture script verifies every scalar hash before changing only
+relief hashes and records its source identity in the fixture. The pending near-tie
+parent requires final URL payload 21 and renewed source verification. Payload version
+is separate from the Simplex implementation tag and future query identity.
