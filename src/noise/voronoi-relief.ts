@@ -51,6 +51,7 @@
 import type {
   ReliefAttractorMode,
   ReliefBaseMode,
+  ReliefCrestClipStatus,
   ReliefGenerator,
   ReliefPolarity,
   ReliefProfile,
@@ -59,9 +60,9 @@ import type {
 } from '../types';
 import { SimplexNoiseGen } from './generators';
 import { SiteGrid } from './site-grid';
+import { MAX_CUT_DEPTH_IN } from '../sbp/types';
 
 // Tuning constants — kept central so future work has one place to edit.
-const LLOYD_SAMPLE_BUDGET_MAX = 8192;
 const LLOYD_SAMPLES_PER_SITE = 64;
 const WAVE_GEN_SEED_OFFSET = 17;
 const ANISOTROPY_SCALE_MULTIPLIER = 1.5;
@@ -142,8 +143,9 @@ const EDGE_DISSOLVE_MAX = 0.7;
 // face). Also converts pyramid junctions into broad saddles and keeps the panel
 // silhouette clean (no fins above the top edge).
 // v21.1 slope budget (normalized depth per inch of wall extent): 1.0 at the default
-// 2.4\" cut depth is ~67 degrees peak wall slope — the steepest the wood references show.
-const SLOPE_DEPTH_BUDGET = 0.55;
+// 2.4\" reference depth anchors the budget. Crown, crest and junction additions share it.
+// The 0.4 gain keeps the shipped presets below the measured steep-facet area ceiling.
+const SLOPE_DEPTH_BUDGET = 0.4;
 const STOCK_CAP_START = 0.04;
 const STOCK_CAP_SPAN = 0.13;
 const SIZE_DEPTH_MIN = 0.8;
@@ -167,6 +169,24 @@ interface Site {
   /** Per-cell scale derived from average F1 inside the cell (set after Pass 1). Used as
    *  sample value for the Gaussian radius field (Pass 1.5); never read directly per-pixel. */
   radius: number;
+}
+
+export interface ReliefSampleResult {
+  grid: number[][];
+  /** Candidate count before capping, or zero when every candidate was retained. */
+  truncatedFrom: number;
+  crestClipStatus: ReliefCrestClipStatus;
+}
+
+/** Select uniformly while retaining original site order for cell hashes and polar pinning. */
+function representativeSubset(sites: Site[], limit: number, rand: () => number): Site[] {
+  if (sites.length <= limit) return sites;
+  const indices = sites.map((_, i) => i);
+  for (let i = 0; i < limit; i++) {
+    const chosen = i + Math.floor(rand() * (indices.length - i));
+    [indices[i], indices[chosen]] = [indices[chosen], indices[i]];
+  }
+  return indices.slice(0, limit).sort((a, b) => a - b).map(i => sites[i]);
 }
 
 /** smoothstep(edge0, edge1, x) clamped — standard GLSL semantics. */
@@ -343,7 +363,7 @@ function generateSites(
   exclusionR: number,
   suppressGen: SimplexNoiseGen | null,
   bruteForce: boolean,
-): Site[] {
+): { sites: Site[]; truncatedFrom: number } {
   const { meshX, meshY, cellSize, jitter } = p;
   const baseSpacing = Math.max(0.2, cellSize);
   const nx = Math.max(2, Math.ceil(meshX / baseSpacing) + 1);
@@ -366,7 +386,7 @@ function generateSites(
 
   const sites: Site[] = [];
   const separation = new SiteGrid(sites, baseSpacing, { minX: 0, minY: 0, maxX: meshX, maxY: meshY });
-  outer: for (let j = 0; j < ny; j++) {
+  for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const cx = (i + 0.5) * sx;
       const cy = (j + 0.5) * sy;
@@ -403,7 +423,6 @@ function generateSites(
       localDensity = Math.min(LOCAL_DENSITY_MAX, Math.max(0.1, localDensity));
       const reps = Math.floor(localDensity) + (rand() < (localDensity - Math.floor(localDensity)) ? 1 : 0);
       for (let k = 0; k < reps; k++) {
-        if (sites.length >= SITE_COUNT_MAX) break outer;
         const jx = (rand() - 0.5) * jitter * sx;
         const jy = (rand() - 0.5) * jitter * sy;
         const px = Math.max(0, Math.min(meshX, cx + jx));
@@ -458,7 +477,8 @@ function generateSites(
     }
     sites.push({ x: rx, y: ry, radius: 0 });
   }
-  return sites;
+  return { sites: representativeSubset(sites, SITE_COUNT_MAX, rand),
+    truncatedFrom: sites.length > SITE_COUNT_MAX ? sites.length : 0 };
 }
 
 /** One pass of Lloyd relaxation — moves each site toward the centroid of its assigned
@@ -597,12 +617,16 @@ export class VoronoiReliefGen implements ReliefGenerator {
   noise(): number { return 0; }
 
   sampleGrid(p: ReliefSampleParams): number[][] {
+    return this.sampleGridResult(p).grid;
+  }
+
+  sampleGridResult(p: ReliefSampleParams): ReliefSampleResult {
     return this.sample(p, false);
   }
 
   /** Kept for the independent full-scan regression oracle, never used by production. */
   static bruteForceForTest(p: ReliefSampleParams): number[][] {
-    return new VoronoiReliefGen(p.seed).sample(p, true);
+    return new VoronoiReliefGen(p.seed).sample(p, true).grid;
   }
 
   static sitesForTest(p: ReliefSampleParams, bruteForce: boolean): Array<{ x: number; y: number }> {
@@ -613,7 +637,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
     return result;
   }
 
-  private sample(p: ReliefSampleParams, bruteForce: boolean, captureSites?: (sites: readonly Site[]) => void): number[][] {
+  private sample(p: ReliefSampleParams, bruteForce: boolean, captureSites?: (sites: readonly Site[]) => void): ReliefSampleResult {
     const seed = (p.seed ?? this.fallbackSeed) >>> 0;
     const rand = mulberry32(seed);
     // Base wave field (v16 superposition term). Re-seeded per call so same p.seed → same
@@ -681,17 +705,19 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const suppressGen = Number.isFinite(p.depthVariation) && p.depthVariation > 0
       ? new SimplexNoiseGen(seed + WAVE_GEN_SEED_OFFSET + 103)
       : null;
-    const sites = generateSites(
+    const generated = generateSites(
       p, rand, densityNoiseGen,
       starburstActive ? fociPhys : [],
       starburstActive ? zoneR * POLAR_EXCLUSION_FRACTION : 0,
       suppressGen, bruteForce,
     );
+    let sites = generated.sites;
+    let truncatedFrom = generated.truncatedFrom;
     let cartesianCount = sites.length;
     if (starburstActive) {
       // Polar sites must survive the global cap — if Cartesian generation already
       // consumed SITE_COUNT_MAX, the exclusion discs would otherwise become empty
-      // craters. Generate into a scratch array, then trim the Cartesian TAIL to
+      // craters. Generate into a scratch array, then select representative Cartesian sites to
       // reserve capacity (Cartesian-first ordering is what pinnedFrom relies on).
       const polar: Site[] = [];
       generatePolarSites(
@@ -699,21 +725,24 @@ export class VoronoiReliefGen implements ReliefGenerator {
         radialWarpAmt, p.radialMode, rand, p.meshX, p.meshY, polar,
       );
       const budget = Math.max(0, SITE_COUNT_MAX - polar.length);
-      if (sites.length > budget) sites.length = budget;
+      if (sites.length > budget) {
+        truncatedFrom = Math.max(truncatedFrom, sites.length) + polar.length;
+        sites = representativeSubset(sites, budget, rand);
+      } else if (truncatedFrom) truncatedFrom += polar.length;
       cartesianCount = sites.length;
       for (const s of polar) sites.push(s);
     }
     if (sites.length === 0) {
       const empty: number[][] = [];
       for (let j = 0; j < p.rows; j++) empty.push(new Array(p.cols).fill(0));
-      return empty;
+      return { grid: empty, truncatedFrom, crestClipStatus: 'none' };
     }
 
     // Lloyd relaxation passes (default 1, max 2). Hard-cap defends against crafted links.
     // Polar lattice sites (index ≥ cartesianCount) are pinned — relaxation would erase
     // their deliberate radial elongation.
     const relaxIters = Math.max(0, Math.min(2, Math.floor(p.relaxIterations) || 0));
-    const lloydSamples = Math.min(LLOYD_SAMPLE_BUDGET_MAX, sites.length * LLOYD_SAMPLES_PER_SITE);
+    const lloydSamples = sites.length * LLOYD_SAMPLES_PER_SITE;
     for (let r = 0; r < relaxIters; r++) {
       lloydRelax(sites, p, lloydSamples, warpFn, cartesianCount, bruteForce);
     }
@@ -886,7 +915,9 @@ export class VoronoiReliefGen implements ReliefGenerator {
     // per-cell depth multipliers are therefore precomputed per site and BLENDED across the
     // nearest edges per pixel (owner weight is exactly 0.5 on the boundary, so both sides
     // compute the identical average — C0 by construction).
+    const cutDepthIn = Number.isFinite(p.cutDepthIn) ? Math.max(0.05, Math.min(MAX_CUT_DEPTH_IN, p.cutDepthIn)) : 2.4;
     const staticMul = new Float64Array(sites.length);
+    const slopeMul = new Float64Array(sites.length);
     for (let k = 0; k < sites.length; k++) {
       const sMul = Math.max(SIZE_DEPTH_MIN, Math.min(SIZE_DEPTH_MAX,
         Math.sqrt(sites[k].radius / medianRadius)));
@@ -907,7 +938,8 @@ export class VoronoiReliefGen implements ReliefGenerator {
       // the documented ceiling honest while staying per-cell static (C0 requirement; a
       // pixel-level cap from final w would step across dissolved boundaries).
       const wTyp = Math.max(0.05, seamDepthBase * inradius[k] * 0.52);
-      staticMul[k] *= Math.min(1, SLOPE_DEPTH_BUDGET * wTyp);
+      slopeMul[k] = Math.min(1, SLOPE_DEPTH_BUDGET * (2.4 / cutDepthIn) * wTyp);
+      staticMul[k] *= slopeMul[k];
     }
     // Smooth floor saturation: replaces the hard min(bowlT, 1) clamp with a C1 fillet band
     // so floors meet walls through a rounded transition. Kept tight (spec: "tighter-radius
@@ -948,6 +980,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const panelFieldGen = new SimplexNoiseGen(seed + WAVE_GEN_SEED_OFFSET + 61);
     const PANEL_FIELD_FREQ = 0.045;
     const out: number[][] = [];
+    let crestClipStatus: ReliefCrestClipStatus = 'none';
     // v23 membrane-cushion buffers (see MEMBRANE_SWEEPS above).
     const cushA = new Float64Array(rows * cols);
     const cushOwner = new Int32Array(rows * cols).fill(-1);
@@ -1045,6 +1078,8 @@ export class VoronoiReliefGen implements ReliefGenerator {
         const ownerMix = 0.5 + 0.5 * Math.min(1, db / Math.max(1e-6, 0.35 * inr));
         const nbMul = edgeMix * staticMul[nb2] + (1 - edgeMix) * staticMul[nb3];
         const staticMulBlended = ownerMix * staticMul[ownerIdx] + (1 - ownerMix) * nbMul;
+        const nbSlope = edgeMix * slopeMul[nb2] + (1 - edgeMix) * slopeMul[nb3];
+        const slopeBlended = ownerMix * slopeMul[ownerIdx] + (1 - ownerMix) * nbSlope;
         // Tilt must vanish at boundaries for the same reason (its direction is per-cell).
         const ownerFade = Math.max(0, 2 * ownerMix - 1);
         // Ridge crest band: a physical plateau on the shared boundary. The plateau width
@@ -1071,7 +1106,12 @@ export class VoronoiReliefGen implements ReliefGenerator {
         }
         // The flare must never consume the cell (a crest wider than the inradius starves
         // w and renders a star-shaped tear), and must always leave a RESOLVABLE wall span.
+        const unclippedCrestW = crestW;
         crestW = Math.min(crestW, 0.6 * inr, Math.max(0, inr - wallMinPhys));
+        if (crestW < unclippedCrestW) {
+          if (crestW === 0) crestClipStatus = 'collapsed';
+          else if (crestClipStatus === 'none') crestClipStatus = 'narrowed';
+        }
         if (cellSizeGradient > 0) {
           wallScale *= 1 + cellSizeGradient * mask * 0.6;
         }
@@ -1227,7 +1267,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         if (crestVariation > 0 && crestGen) {
           const ridgeMask = Math.pow(1 - bowlH, 1.5);
           h += crestVariation * CREST_VARIATION_GAIN
-            * crestGen.noise(x * crestFreq, y * crestFreq) * ridgeMask * cellWeight;
+            * crestGen.noise(x * crestFreq, y * crestFreq) * ridgeMask * cellWeight * slopeBlended;
         }
         // v17 junction lift: tighter gate, lower gain — junctions read as tense nodes and
         // saddles, not swollen domes (critique: "junctions bulge; reference junctions pull,
@@ -1235,7 +1275,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // Both cell-derived additions are gated by cellWeight so relief cannot reappear
         // where the attractor has faded the cell system out.
         if (junctionLift > 0) {
-          h += junctionLift * JUNCTION_LIFT_GAIN * jnS * (1 - bowlH) * cellWeight;
+          h += junctionLift * JUNCTION_LIFT_GAIN * jnS * (1 - bowlH) * cellWeight * slopeBlended;
         }
         // v20 ridge crown: rounded bead over the crest band — dome peaking on the shared
         // boundary, blending to the wall shoulder with zero slope at both ends. The bead
@@ -1247,7 +1287,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         if (wallFrac > 0 && crestW > 1e-6 && db < Math.max(crestW, crownMinPhys)) {
           const crown = 1 - smoothstep(0, Math.max(crestW, crownMinPhys), db);
           const crownMul = (0.35 + 0.65 * cellDepthMul) * (0.35 + 0.9 * edgeShared) * (1 - dissolve);
-          h -= polarity * RIDGE_CROWN_GAIN * crown * cellWeight * crownMul;
+          h -= polarity * RIDGE_CROWN_GAIN * crown * cellWeight * crownMul * slopeBlended;
         }
         // v21 stock-plane soft cap (pockets only — domes mode intentionally rises).
         // Broad crests flatten into plateaus just above the base wave; junction fins
@@ -1331,7 +1371,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         }
       }
     }
-    return out;
+    return { grid: out, truncatedFrom, crestClipStatus };
   }
 }
 
@@ -1346,13 +1386,14 @@ export function sampleReliefParamsFromState(
   meshY: number,
   seed: number,
   s: {
+    amplitude: number;
+    baseThickness: number;
     reliefCellSize: number;
     reliefJitter: number;
     reliefRelaxIterations: number;
     reliefPolarity: ReliefPolarity;
     reliefProfile: ReliefProfile;
     reliefSeamDepth: number;
-    reliefSeamWidth: number;
     reliefAnisotropy: number;
     reliefAnisotropyAngle: number;
     reliefAttractorMode: ReliefAttractorMode;
@@ -1406,13 +1447,13 @@ export function sampleReliefParamsFromState(
   ].slice(0, fociCount);
   return {
     cols, rows, meshX, meshY, seed,
+    cutDepthIn: Math.min(s.amplitude, s.baseThickness, MAX_CUT_DEPTH_IN),
     cellSize: s.reliefCellSize,
     jitter: s.reliefJitter,
     relaxIterations: s.reliefRelaxIterations,
     polarity: s.reliefPolarity,
     profile: s.reliefProfile,
     seamDepth: s.reliefSeamDepth,
-    seamWidth: s.reliefSeamWidth,
     anisotropy: s.reliefAnisotropy,
     anisotropyAngle: s.reliefAnisotropyAngle,
     attractorMode: s.reliefAttractorMode,

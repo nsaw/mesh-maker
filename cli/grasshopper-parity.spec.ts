@@ -15,6 +15,7 @@
 
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { gaussianSmooth } from '../src/geometry';
 import { CNC_PRESETS } from '../src/noise/presets';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -123,6 +124,39 @@ if (c === d) {
   process.stdout.write(`    EMBEDDED (PRESETS_SCRIPT in meshcraft_builder.py):\n${ctx(aLines, diffIdx)}\n`);
   process.stdout.write(`    CANONICAL (presets.py):\n${ctx(bLines, diffIdx)}\n`);
   failures++;
+}
+
+// Smoothing and shaping are executable mirrors too. Input changes must not drift.
+for (const [literal, file] of [['SMOOTH_SCRIPT', 'smoother.py'], ['SHAPE_SCRIPT', 'shape_pts.py']]) {
+  const canonical = readFileSync(resolve(ROOT, 'grasshopper/components', file), 'utf8');
+  assert(normalize(extractEmbedded(builderSrc, literal)) === normalize(canonical), `${literal} matches ${file}`);
+}
+{
+  const cols = 9, rows = 11, width = 4, height = 10, sigma = 0.7;
+  const grid = Array.from({length: rows}, (_, j) => Array.from({length: cols}, (_, i) => Math.sin(i * 1.3 + j * 0.7)));
+  const smoother = readFileSync(resolve(ROOT, 'grasshopper/components/smoother.py'), 'utf8');
+  // This host exercises only the pure convolution. Native Point3d marshalling remains a Rhino gate.
+  const python = `import json,math,sys,types
+class Point:
+    def __init__(self,x,y,z): self.X=x; self.Y=y; self.Z=z
+rhino=types.ModuleType("Rhino")
+geometry=types.ModuleType("Rhino.Geometry")
+geometry.Point3d=Point
+rhino.Geometry=geometry
+sys.modules["Rhino"]=rhino
+sys.modules["Rhino.Geometry"]=geometry
+payload=json.loads(sys.stdin.read())
+cols=payload["cols"]; rows=payload["rows"]
+pts=[Point(i*payload["width"]/(cols-1),j*payload["height"]/(rows-1),payload["grid"][j][i]) for j in range(rows) for i in range(cols)]
+scope={"pts":pts,"cols":cols,"rows":rows,"smooth_radius_in":payload["sigma"]}
+exec(compile(payload["source"],"smoother.py","exec"),scope)
+print(json.dumps([p.Z for p in scope["pts"]]))`;
+  const flat: number[] = JSON.parse(execFileSync('python3', ['-I', '-c', python], {
+    input: JSON.stringify({cols,rows,width,height,sigma,grid,source:smoother}), encoding:'utf8',
+  }));
+  const web = gaussianSmooth(grid,rows,cols,width,height,sigma).flat();
+  assert(flat.length === web.length && flat.every((z,i) => Math.abs(z-web[i]) <= 1e-12),
+    'Gaussian convolution matches Python at edges and unequal X/Y pitches');
 }
 
 // 4. ctx() marker placement — regression for the k === n bug at file boundaries.

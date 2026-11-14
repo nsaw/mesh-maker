@@ -1,51 +1,40 @@
-# GHPython component script — MeshCraft | Smooth
+# GHPython component script: MeshCraft | Smooth
 # Runtime: IronPython 2.7 (Rhino 7)
-#
-# Port of weightedSmooth() from mesh.ts:153-174
-# Kernel: 3x3, weights — center=4, cardinal=2, diagonal=1
-#
-# Inputs:  pts (list of Point3d), cols (int), rows (int),
-#          smooth_iter (int), smooth_str (float)
+# Inputs: pts (list of Point3d), cols, rows, smooth_radius_in (Gaussian sigma, inches)
 # Outputs: pts (list of Point3d)
+import math
 import Rhino.Geometry as rg
 
-# ── Defaults ──────────────────────────────────────────────────────────────────
-if smooth_iter is None: smooth_iter = 0
-if smooth_str  is None: smooth_str  = 0.5
-
-iters    = int(smooth_iter)
-strength = float(smooth_str)
-cols_i   = int(cols)
-rows_i   = int(rows)
-
-if iters <= 0:
-    # No smoothing — pass through as plain list
-    pts = list(pts)
-else:
-    # Decompose Point3d list into separate arrays for fast Z manipulation
+if smooth_radius_in is None: smooth_radius_in = 0.0
+sigma = float(smooth_radius_in)
+cols_i = int(cols)
+rows_i = int(rows)
+pts = list(pts)
+if sigma > 0.0:
     xs = [p.X for p in pts]
     ys = [p.Y for p in pts]
     zv = [p.Z for p in pts]
-
-    for it in range(iters):
-        nzv = list(zv)
+    pitches = [abs(xs[1] - xs[0]), abs(ys[cols_i] - ys[0])]
+    for axis in range(2):
+        size = cols_i if axis == 0 else rows_i
+        pitch = pitches[axis]
+        radius = min(size - 1, int(math.ceil(3.0 * sigma / pitch)))
+        weights = [math.exp(-0.5 * (i * pitch / sigma) ** 2) for i in range(radius + 1)]
+        out = [0.0] * len(zv)
         for j in range(rows_i):
             for i in range(cols_i):
-                ws = 0.0; tw = 0.0
-                for dj in range(-1, 2):
-                    for di in range(-1, 2):
-                        nj = j+dj; ni = i+di
-                        if 0 <= nj < rows_i and 0 <= ni < cols_i:
-                            # Center weight=4, cardinal=2, diagonal=1
-                            if dj == 0 and di == 0:
-                                w = 4
-                            elif dj == 0 or di == 0:
-                                w = 2
-                            else:
-                                w = 1
-                            ws += zv[nj*cols_i+ni] * w; tw += w
-                idx = j*cols_i+i
-                nzv[idx] = zv[idx]*(1.0-strength) + (ws/tw)*strength
-        zv = nzv
-
-    pts = [rg.Point3d(xs[k], ys[k], zv[k]) for k in range(len(xs))]
+                total = 0.0
+                weighted = 0.0
+                for d in range(-radius, radius + 1):
+                    x = i + d if axis == 0 else i
+                    y = j if axis == 0 else j + d
+                    if x < 0 or x >= cols_i or y < 0 or y >= rows_i:
+                        continue
+                    # Half-weight physical panel endpoints before kernel renormalization.
+                    index = x if axis == 0 else y
+                    w = weights[abs(d)] * (0.5 if index == 0 or index == size - 1 else 1.0)
+                    weighted += zv[y * cols_i + x] * w
+                    total += w
+                out[j * cols_i + i] = weighted / total
+        zv = out
+    pts = [rg.Point3d(xs[k], ys[k], zv[k]) for k in range(len(zv))]

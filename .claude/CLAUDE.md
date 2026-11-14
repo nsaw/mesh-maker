@@ -76,7 +76,7 @@ Two consequences worth knowing before you commit:
 
 ## The Grasshopper parity invariant
 
-`grasshopper/builder/meshcraft_builder.py` embeds `NOISE_SCRIPT` and `PRESETS_SCRIPT` as
+`grasshopper/builder/meshcraft_builder.py` embeds `NOISE_SCRIPT`, `PRESETS_SCRIPT`, `SHAPE_SCRIPT` and `SMOOTH_SCRIPT` as
 triple-quoted Python literals. Those are hand-maintained mirrors of the canonical standalone
 components in `grasshopper/components/`. `npm run test:gh-parity` extracts the embedded
 literals and asserts they share an identical algorithmic core with the standalone files,
@@ -89,7 +89,7 @@ landing sites, not one:** the TypeScript in `src/noise/`, the standalone compone
 `src/noise/presets.ts` alone will pass typecheck, pass lint, ship to the web app, and be
 silently absent from Grasshopper. Run `npm run test:gh-parity` after any such change. The suite also compares TypeScript preset values with the Python dictionary, excluding web-only stock thickness.
 
-Slice 1 changes the Presets component outputs to include `gabor_angle` and `gabor_bw`. Before merging it, run the builder in Rhino 7 and confirm a preset generates. Passing the text/value parity suite does not clear that runtime gate.
+Input changes require running the builder in Rhino 7 and confirming a preset generates. Slice 3 replaces the smoothing inputs with `smooth_radius_in` and supplies `relief_cut_depth_in` from amplitude. Passing the text/value parity suite does not clear that runtime gate.
 
 ## Correctness rules specific to this tool
 

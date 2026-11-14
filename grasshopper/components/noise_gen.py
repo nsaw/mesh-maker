@@ -34,13 +34,13 @@ def _relief_default(name, default):
         return default
     return default if v is None else v
 
+relief_cut_depth_in        = _relief_default('relief_cut_depth_in',        0.65)
 relief_cell_size           = _relief_default('relief_cell_size',           1.5)
 relief_jitter              = _relief_default('relief_jitter',              0.7)
 relief_relax_iter          = _relief_default('relief_relax_iter',          1)
 relief_polarity            = _relief_default('relief_polarity',            'domes')        # 'domes' | 'pockets'
 relief_profile             = _relief_default('relief_profile',             'hemisphere')   # 'hemisphere' | 'cosine' | 'parabolic'
 relief_seam_depth          = _relief_default('relief_seam_depth',          0.6)
-relief_seam_width          = _relief_default('relief_seam_width',          0.15)
 relief_anisotropy          = _relief_default('relief_anisotropy',          0.0)
 relief_anisotropy_angle    = _relief_default('relief_anisotropy_angle',    0.0)
 relief_attractor_mode      = _relief_default('relief_attractor_mode',      'none')         # 'none'|'vertical'|'horizontal'|'radial'|'point'
@@ -476,7 +476,7 @@ class VoronoiReliefNoise(object):
     STOCK_CAP_SPAN = 0.13
     # v21.1 slope budget (normalized depth per inch of wall extent), sized against the
     # tempered profile family's PEAK slope: ~68 deg at the default 2.4in cut depth.
-    SLOPE_DEPTH_BUDGET = 0.55
+    SLOPE_DEPTH_BUDGET = 0.4
     # v21.1 minimum feature floors — PHYSICAL constants (tool-radius scale), never
     # derived from sample pitch (geometry must not change shape with grid resolution).
     WALL_MIN_PHYS = 0.3
@@ -489,6 +489,14 @@ class VoronoiReliefNoise(object):
     DENSITY_NOISE_GAIN = 1.6
     FOCAL_EXPAND_GAIN = 1.7
     FOCAL_EXPAND_CAP = 2.2
+    def _representative_subset(self, sites, limit):
+        if len(sites) <= limit:
+            return sites
+        indices = list(range(len(sites)))
+        for i in range(limit):
+            chosen = i + int(self._rand() * (len(indices) - i))
+            indices[i], indices[chosen] = indices[chosen], indices[i]
+        return [sites[i] for i in sorted(indices[:limit])]
     def _gen_sites(self, p, density_gen, exclusion_foci, exclusion_r, suppress_gen):
         # v16: sites live on the unwarped jittered grid and are NEVER displaced — cell flow
         # comes entirely from warping the query points (see _make_warp). Density is modulated
@@ -509,9 +517,7 @@ class VoronoiReliefNoise(object):
         sites = []
         # Hard caps prevent O(rows*cols*sites) blowup from crafted params or unwired density attractors.
         for j in range(ny):
-            if len(sites) >= self.SITE_COUNT_MAX: break
             for i in range(nx):
-                if len(sites) >= self.SITE_COUNT_MAX: break
                 cx = (i + 0.5) * sx; cy = (j + 0.5) * sy
                 u = cx / p['mesh_x']; v = cy / p['mesh_y']
                 mask = self._attractor_mask(p['attractor_mode'], u, v,
@@ -537,7 +543,6 @@ class VoronoiReliefNoise(object):
                 if self._rand() < (local - math.floor(local)):
                     reps += 1
                 for _ in range(reps):
-                    if len(sites) >= self.SITE_COUNT_MAX: break
                     jx = (self._rand() - 0.5) * p['jitter'] * sx
                     jy = (self._rand() - 0.5) * p['jitter'] * sy
                     px = max(0.0, min(p['mesh_x'], cx + jx))
@@ -588,7 +593,7 @@ class VoronoiReliefNoise(object):
                 if excluded:
                     continue
             sites.append([rx, ry, 0.0])
-        return sites
+        return self._representative_subset(sites, self.SITE_COUNT_MAX)
     def _make_warp(self, p, seed, warp_distortion):
         # Flow warp W (global distortion/warpFreq sliders). Returns None when inactive.
         # Sites are NEVER passed through W — only query points are. (v16.2: the starburst
@@ -807,7 +812,7 @@ class VoronoiReliefNoise(object):
                                   p['mesh_x'], p['mesh_y'], polar)
             budget = max(0, self.SITE_COUNT_MAX - len(polar))
             if len(sites) > budget:
-                del sites[budget:]
+                sites = self._representative_subset(sites, budget)
             cartesian_count = len(sites)
             sites.extend(polar)
         if not sites:
@@ -816,7 +821,7 @@ class VoronoiReliefNoise(object):
         # erase their deliberate radial elongation).
         relax_iter = max(0, min(2, int(p.get('relax_iter', 1))))
         if relax_iter > 0:
-            lloyd_samples = min(8192, len(sites) * 64)
+            lloyd_samples = len(sites) * 64
             for _ in range(relax_iter):
                 self._lloyd_relax(sites, p, lloyd_samples, warp_fn, cartesian_count)
         # NaN guards on the constant metric frame — mirrors the TS sampler's defensive
@@ -929,7 +934,9 @@ class VoronoiReliefNoise(object):
         # can descend at the aesthetic ceiling) and BLENDED across the nearest edges per
         # pixel — dissolution lifts boundaries off zero, so unblended per-cell factors
         # would step there.
+        cut_depth_in = max(0.05, min(2.6, _finite(p.get('cut_depth_in', 2.4), 2.4)))
         static_mul = [0.0] * n_sites
+        slope_mul = [0.0] * n_sites
         for k in range(n_sites):
             s_mul = max(self.SIZE_DEPTH_MIN, min(self.SIZE_DEPTH_MAX,
                 math.sqrt(sites[k][2] / median_radius)))
@@ -940,7 +947,8 @@ class VoronoiReliefNoise(object):
             # Conservative: final per-edge/crest modifiers can narrow the wall to ~0.65x
             # this estimate — budget against the worst case (C0 requires per-cell static).
             w_typ = max(0.05, seam_depth_base * inradius[k] * 0.52)
-            static_mul[k] = s_mul * tier_mul * min(1.0, self.SLOPE_DEPTH_BUDGET * w_typ)
+            slope_mul[k] = min(1.0, self.SLOPE_DEPTH_BUDGET * (2.4 / cut_depth_in) * w_typ)
+            static_mul[k] = s_mul * tier_mul * slope_mul[k]
         # Wider deceleration band (v22): the wall flattens BEFORE the cushion rises.
         FILLET_BAND = 0.2
         # v16.1 pillow — ramps on the UNCAPPED bowl saturation ratio (1.0 = just saturated,
@@ -1022,6 +1030,8 @@ class VoronoiReliefNoise(object):
                 owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * inr))
                 nb_mul = edge_mix * static_mul[nb2] + (1.0 - edge_mix) * static_mul[nb3]
                 static_mul_blended = owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul
+                nb_slope = edge_mix * slope_mul[nb2] + (1.0 - edge_mix) * slope_mul[nb3]
+                slope_blended = owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope
                 owner_fade = max(0.0, 2.0 * owner_mix - 1.0)
                 # Ridge crest band: a physical plateau on the shared boundary. The plateau
                 # width SWINGS along each edge with the wall-noise field (chunky-to-thin
@@ -1148,16 +1158,16 @@ class VoronoiReliefNoise(object):
                 # where the attractor has faded the cell system out.
                 if crest_variation > 0.0 and crest_gen is not None:
                     ridge_mask = pow(1.0 - bowl_h, 1.5)
-                    h += crest_variation * self.CREST_VARIATION_GAIN * crest_gen.noise(x * crest_freq, y * crest_freq) * ridge_mask * cw
+                    h += crest_variation * self.CREST_VARIATION_GAIN * crest_gen.noise(x * crest_freq, y * crest_freq) * ridge_mask * cw * slope_blended
                 # v17 junction lift: tighter gate, lower gain — tense nodes, not domes.
                 if junction_lift > 0.0:
-                    h += junction_lift * self.JUNCTION_LIFT_GAIN * jn_s * (1.0 - bowl_h) * cw
+                    h += junction_lift * self.JUNCTION_LIFT_GAIN * jn_s * (1.0 - bowl_h) * cw * slope_blended
                 # v20 ridge crown: rounded bead over the crest band — dome peaking on the
                 # shared boundary. Melted zones keep ghost creases (0.35 floor).
                 if wall_frac > 0.0 and crest_w > 1e-6 and db < max(crest_w, self.CROWN_MIN_PHYS):
                     crown = 1.0 - self._smoothstep(0.0, max(crest_w, self.CROWN_MIN_PHYS), db)
                     crown_mul = (0.35 + 0.65 * cell_depth_mul) * (0.35 + 0.9 * edge_shared) * (1.0 - dissolve)
-                    h -= polarity * self.RIDGE_CROWN_GAIN * crown * cw * crown_mul
+                    h -= polarity * self.RIDGE_CROWN_GAIN * crown * cw * crown_mul * slope_blended
                 # v21 stock-plane soft cap (pockets only): broad crests flatten into
                 # plateaus just above the base wave; junction fins become saddles.
                 if polarity < 0.0:
@@ -1261,13 +1271,13 @@ if is_relief:
         'cols': cols, 'rows': rows,
         'mesh_x': mesh_x, 'mesh_y': mesh_y,
         'seed': int(seed),
+        'cut_depth_in': min(2.6, float(relief_cut_depth_in)),
         'cell_size': float(relief_cell_size),
         'jitter': float(relief_jitter),
         'relax_iter': int(relief_relax_iter),
         'polarity': str(relief_polarity),
         'profile': str(relief_profile),
         'seam_depth': float(relief_seam_depth),
-        'seam_width': float(relief_seam_width),
         'anisotropy': float(relief_anisotropy),
         'anisotropy_angle': float(relief_anisotropy_angle),
         'attractor_mode': str(relief_attractor_mode),
