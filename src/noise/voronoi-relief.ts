@@ -62,7 +62,7 @@ import type {
   ReliefSourceSnapshot,
 } from '../types';
 import { SimplexNoiseGen } from './generators';
-import { copyReliefSites, copyReliefSource, validateReliefSites } from './relief-sites';
+import { copyReliefSites, copyReliefSource, sameReliefKernel, validateReliefSites } from './relief-sites';
 import { mulberry32, cellHash01 } from './prng';
 import { SiteGrid, type GridSite } from './site-grid';
 import { MAX_CUT_DEPTH_IN } from '../sbp/types';
@@ -283,30 +283,47 @@ function attractorMask(
 
 /** Capture the effective constant metric and query warp used by this producer.
  * Sites stay in sampling space. Only query points pass through the recorded flow warp. */
-export function describeReliefQuery(p: ReliefSampleParams): ReliefQueryDescription {
+type QueryWarp = ((x: number, y: number) => [number, number]) | null;
+function queryRuntime(p: ReliefSampleParams): {description: ReliefQueryDescription; warp: QueryWarp} {
   const seed = p.seed >>> 0;
   const distortion = Number.isFinite(p.warpDistortion) ? Math.max(0, Math.min(2, p.warpDistortion)) : 0;
   const anisotropy = Number.isFinite(p.anisotropy) ? Math.max(0, Math.min(2, p.anisotropy)) : 0;
   const angle = (Number.isFinite(p.anisotropyAngle) ? p.anisotropyAngle : 0) * Math.PI / 180;
   const scale = 1 + anisotropy * ANISOTROPY_SCALE_MULTIPLIER;
-  return Object.freeze({implementation: 'meshcraft-relief-query/1', meshX: p.meshX, meshY: p.meshY, seed,
+  const amplitude = distortion * Math.max(0.2, p.cellSize) * FLOW_WARP_AMPLITUDE_CELLS;
+  const frequency = Math.max(0.02, Number.isFinite(p.warpFrequency) ? p.warpFrequency : 0.1);
+  const warpSeed = seed + WAVE_GEN_SEED_OFFSET + 13;
+  const gen = amplitude > 0 ? new SimplexNoiseGen(warpSeed) : null;
+  const description: ReliefQueryDescription = Object.freeze({implementation: 'meshcraft-relief-query/2',
+    ownerPolicy: 'exact-represented-metric-stable-id-v1', meshX: p.meshX, meshY: p.meshY, seed,
     metric: Object.freeze(scale <= 1.0001 ? {cosA: 1, sinA: 0, scale: 1} : {cosA: Math.cos(angle), sinA: Math.sin(angle), scale}),
-    warp: Object.freeze({amplitude: distortion * Math.max(0.2, p.cellSize) * FLOW_WARP_AMPLITUDE_CELLS,
-      frequency: Math.max(0.02, Number.isFinite(p.warpFrequency) ? p.warpFrequency : 0.1), seed: seed + WAVE_GEN_SEED_OFFSET + 13})});
+    warp: Object.freeze({amplitude, frequency, seed: warpSeed, kernel: gen?.describeKernel() ?? null})});
+  return {description, warp: gen ? warpEvaluator(gen, amplitude, frequency) : null};
 }
-
-/** Evaluate the exact warp recorded by a completed producer, using the production arithmetic. */
-export function reliefQueryWarp(warp: ReliefQueryDescription['warp']): ((x: number, y: number) => [number, number]) | null {
-  const {amplitude, frequency, seed} = warp;
-  if (amplitude <= 0) return null;
-  const gen = new SimplexNoiseGen(seed);
+function warpEvaluator(gen: SimplexNoiseGen, amplitude: number, frequency: number): Exclude<QueryWarp, null> {
   return (x, y) => [x + gen.noise(x * frequency, y * frequency) * amplitude,
     y + gen.noise(x * frequency + 31.7, y * frequency + 17.3) * amplitude];
+}
+export function describeReliefQuery(p: ReliefSampleParams): ReliefQueryDescription {
+  return queryRuntime(p).description;
+}
+
+/** Reconstruct only a recorded, matching production kernel. No placement or geometry is sampled. */
+export function reliefQueryWarp(warp: ReliefQueryDescription['warp']): QueryWarp {
+  const {amplitude, frequency, seed, kernel} = warp;
+  if (amplitude <= 0) {
+    if (kernel !== null) throw new Error('Inactive relief warp has a kernel');
+    return null;
+  }
+  const gen = new SimplexNoiseGen(seed);
+  if (!sameReliefKernel(gen.describeKernel(), kernel)) throw new Error('Unsupported relief warp kernel');
+  return warpEvaluator(gen, amplitude, frequency);
 }
 
 /** Owner oracle shared with the future overlay and DXF. Stable-ID order resolves ties. */
 export function reliefOwnerOracle(source: ReliefSourceSnapshot): (x: number, y: number) => number | null {
-  if (source.query.implementation !== 'meshcraft-relief-query/1') throw new Error('Unsupported relief query implementation');
+  if (source.query.implementation !== 'meshcraft-relief-query/2'
+    || source.query.ownerPolicy !== 'exact-represented-metric-stable-id-v1') throw new Error('Unsupported relief query implementation');
   validateReliefSites(source.sites, source.query.meshX, source.query.meshY);
   const {xy, ids} = copyReliefSites(source.sites);
   const sites = Array.from(ids, (_, i) => ({x: xy[i * 2], y: xy[i * 2 + 1]}));
@@ -793,8 +810,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
       ? Math.max(0, Math.min(1, p.radialWarp))
       : 0;
     // One producer description records the effective metric and warp for this request.
-    const query = describeReliefQuery({...p, seed});
-    const warpFn = reliefQueryWarp(query.warp);
+    const {description: query, warp: warpFn} = queryRuntime({...p, seed});
 
     // v16.2 starburst: polar site lattices own a disc of radius zoneR around each focus;
     // Cartesian sites are excluded slightly inside it so the petal structure stays clean.
@@ -1012,9 +1028,9 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const staticMul = new Float64Array(sites.length);
     const slopeMul = new Float64Array(sites.length);
     const geometryRadius = Float64Array.from(inradius, radius => Math.max(0.01, radius));
-    const seamScale = Float64Array.from(sites, (_, k) => 1 + (cellHash01(k, seed + 29) - 0.5) * 0.8 * depthVariation);
+    const seamScale = Float64Array.from(sites, (_, k) => 1 + (cellHash01(ids[k], seed + 29) - 0.5) * 0.8 * depthVariation);
     // Continuous site-supported strength replaces independent fixed-rank edge hashes.
-    const sharedStrength = Float64Array.from(sites, (_, k) => cellHash01(k, seed + 53));
+    const sharedStrength = Float64Array.from(sites, (_, k) => cellHash01(ids[k], seed + 53));
     for (let k = 0; k < sites.length; k++) {
       const sMul = Math.max(SIZE_DEPTH_MIN, Math.min(SIZE_DEPTH_MAX,
         Math.sqrt(sites[k].radius / medianRadius)));
@@ -1133,7 +1149,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         const jnS = smoothstep(0.65, 0.98, jn);
         const [staticMulBlended, slopeBlended, inr, seam, edgeShared, localSide] = reliefJunctionFields(
           neighborhood.candidates, f1, staticMul, slopeMul, geometryRadius, seamScale, sharedStrength,
-          index => edgeHash01(ownerIdx, index, seed + 59));
+          index => edgeHash01(ids[ownerIdx], ids[index], seed + 59));
         // Ordered side variation survives in interiors; every owner-dependent residual
         // vanishes at a shared boundary. The positive self weight prevents empty support.
         const ownerFade = Math.min(1, db / Math.max(1e-6, 0.35 * inr));
@@ -1437,7 +1453,7 @@ export function relaxReliefSites(p: ReliefSampleParams, frozen: ReliefSiteSet): 
   const copy = copyReliefSites(frozen);
   const sites = Array.from(copy.ids, (_, i) => ({x: copy.xy[i * 2], y: copy.xy[i * 2 + 1], radius: 0}));
   if (sites.length) {
-    lloydRelax(sites, p, sites.length * LLOYD_SAMPLES_PER_SITE, reliefQueryWarp(describeReliefQuery(p).warp), sites.length, false, copy.pinned);
+    lloydRelax(sites, p, sites.length * LLOYD_SAMPLES_PER_SITE, queryRuntime(p).warp, sites.length, false, copy.pinned);
     sites.forEach((site, i) => { copy.xy[i * 2] = site.x; copy.xy[i * 2 + 1] = site.y; });
   }
   return copy;

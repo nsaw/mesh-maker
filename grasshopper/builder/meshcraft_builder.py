@@ -1383,8 +1383,8 @@ class VoronoiReliefNoise(object):
         pillow_coverage = max(0.0, min(1.0, p.get('pillow_coverage', 0.6)))
         inv2s2_radial = 1.0 / (2.0 * sigma_radial * sigma_radial)
         geometry_radius = [max(0.01, radius) for radius in inradius]
-        seam_scale = [1.0 + (self._cell_hash01(k, seed + 29) - 0.5) * 0.8 * depth_variation for k in range(n_sites)]
-        shared_strength = [self._cell_hash01(k, seed + 53) for k in range(n_sites)]
+        seam_scale = [1.0 + (self._cell_hash01(ids[k], seed + 29) - 0.5) * 0.8 * depth_variation for k in range(n_sites)]
+        shared_strength = [self._cell_hash01(ids[k], seed + 53) for k in range(n_sites)]
         out = [0.0] * (cols * rows)
         # v23 membrane-cushion buffers: the crown SHAPE comes from a per-cell membrane
         # solve after this pass (Poisson, u=0 clamped at the gutter ring, composed
@@ -1427,7 +1427,7 @@ class VoronoiReliefNoise(object):
                 jn_s = self._smoothstep(0.65, 0.98, jn)
                 static_mul_blended, slope_blended, inr, seam, edge_shared, local_side = self._junction_fields(
                     candidates, f1, static_mul, slope_mul, geometry_radius, seam_scale, shared_strength,
-                    lambda index: self._edge_hash01(idx, index, seed + 59))
+                    lambda index: self._edge_hash01(ids[idx], ids[index], seed + 59))
                 owner_fade = min(1.0, db / max(1e-6, 0.35 * inr))
                 edge_side = edge_shared + owner_fade * (local_side - edge_shared)
                 wall_field_noise = wall_noise_gen.noise(x * wall_noise_freq, y * wall_noise_freq) if wall_noise_gen is not None else 0.0
