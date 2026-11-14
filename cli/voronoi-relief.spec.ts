@@ -1,3 +1,4 @@
+import './gaussian-smoothing.spec';
 import './relief-correctness.spec';
 /**
  * Deterministic verification of the Voronoi Relief sampler.

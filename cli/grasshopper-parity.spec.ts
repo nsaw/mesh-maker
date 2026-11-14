@@ -211,9 +211,10 @@ else: raise AssertionError("combined site work budget bypassed")`;
   execFileSync('python3',['-I','-c',python],{input:JSON.stringify({source:noiseGenSrc,params}),encoding:'utf8',timeout:3000});
 }
 
-{
-  const cols = 9, rows = 11, width = 4, height = 10, sigma = 0.7;
-  const grid = Array.from({length: rows}, (_, j) => Array.from({length: cols}, (_, i) => Math.sin(i * 1.3 + j * 0.7)));
+for (const [cols,rows,width,height,sigma,constant] of [[9,11,4,10,0.7],[71,65,1,4,0.7],[66,64,3,1,0.5],
+  [75,5,1,2,0.2],[5,75,2,1,0.2],[39,41,1,2,0],
+  [67,65,1,3,1,0],[67,65,1,3,1,7],[67,65,1,3,1,1e12]]) {
+  const grid = Array.from({length: rows}, (_, j) => Array.from({length: cols}, (_, i) => constant ?? Math.sin(i * 1.3 + j * 0.7)));
   const smoother = readFileSync(resolve(ROOT, 'grasshopper/components/smoother.py'), 'utf8');
   // This host exercises only the pure convolution. Native Point3d marshalling remains a Rhino gate.
   const python = `import json,math,sys,types
