@@ -1,3 +1,4 @@
+import { validateCellGraphQuery } from './query';
 import type { ReliefSourceSnapshot } from '../types';
 import { copyReliefSource, validateReliefSites } from '../noise/relief-sites';
 import { compareDirections, emitCoordinate, exactDiagram, pointSegmentDistanceSquared, rectangle, segmentsIntersect } from './exact-diagram';
@@ -117,10 +118,8 @@ export function buildCellGraph(request: CellGraphRequest): CellGraphResult {
     if (request.maxSteps !== undefined && (!Number.isSafeInteger(request.maxSteps) || request.maxSteps < 1)) throw new Error('Invalid cell graph work budget');
     const budget = new CellGraphWork(request); budget.step();
     const source = copyReliefSource(request.source);
-    if (source.query.implementation !== 'meshcraft-relief-query/1') throw new Error('Unsupported cell graph query implementation');
+    validateCellGraphQuery(source.query);
     validateReliefSites(source.sites, source.query.meshX, source.query.meshY);
-    const {cosA, sinA, scale} = source.query.metric;
-    if (![cosA,sinA,scale].every(Number.isFinite) || scale < 1 || Math.abs(cosA*cosA+sinA*sinA-1) > 1e-12) throw new Error('Invalid cell graph effective metric');
     if (source.query.warp.amplitude !== 0) throw new Error('Nonlinear cell graph certificate is not installed in the straight graph core');
     const graph = buildStraightCellGraph(source, request.revision, budget);
     return {ok: true, graph};

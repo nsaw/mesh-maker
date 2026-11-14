@@ -53,6 +53,7 @@ meshcraft/
 │   │   ├── generators.ts      # 14+ noise classes + createNoiseGen() factory
 │   │   ├── relief-sites.ts    # Lossless stable IDs, pin flags and detached site edits
 │   │   ├── site-grid.ts       # Exact bucket lookup and incremental minimum separation
+│   │   ├── metric-order.ts    # Guarded nearest-rank comparison and exact dyadic tie resolution
 │   │   ├── voronoi-relief.ts  # Voronoi Relief sampler (cellular relief, attractors, starburst)
 │   │   └── presets.ts         # CNC_PRESETS, PROFILES
 │   ├── mesh.ts                # generateMesh (noise / depthmap / drape dispatch), debouncedGenerate
@@ -72,9 +73,12 @@ meshcraft/
 │   │   ├── pipeline.ts        #   figure -> drape -> 3:4 relief heights (12 x 16 in by default)
 │   │   └── worker.ts          #   Worker entry (messages.ts)
 │   ├── depth-estimate.ts      # Optional in-browser monocular depth (Depth-Anything-V2-small)
-│   ├── slider-utils.ts        # Click-to-edit slider values, step-aware value formatting
+│   ├── slider-utils.ts        # Shared exact ranges, nominal keyboard steps, numeric edits and resets
+│   ├── numeric-domain.ts      # Finite numeric input boundary and semantic count domains
 │   ├── render.ts              # Three.js WebGL viewport: surface, wireframe, points, enclosure,
 │   │                          #   elevation or neutral surface material
+│   ├── render-geometry.ts     # Pure exact display buffers, wire lines and conservative bounds
+│   ├── render-wire-worker.ts  # Cancellable lazy wire preparation for view-only first use
 │   ├── export.ts              # Export dispatcher: STL (binary/ASCII), OBJ, 3DM, heightmap PNG
 │   ├── export-surface.ts      # The one surface every export and toolpath reads (master or grid)
 │   ├── mesh-writer.ts         # Pure grid -> indexed mesh -> STL/OBJ writers (browser + CLI)
@@ -86,7 +90,10 @@ meshcraft/
 │   ├── toolbar.ts             # Mode tabs, toolbar buttons, Copy Link, format-aware controls
 │   ├── stats.ts               # zoomExtents, updateStats, format-aware overlay
 │   ├── toast.ts               # Toast notifications
-│   ├── sponsor.ts             # Sponsor modal + scroll-to-export
+│   ├── sidebar-state.ts       # Pane scroll/focus and persistent section state
+│   ├── mobile-layout.ts       # Persistent phone task panes, handle snaps, measured stage
+│   ├── fit-frame.ts           # Perspective fit inequalities for the unobscured frame
+│   ├── sponsor.ts             # Explicit Sponsors pane and carousel
 │   └── sbp/                   # Shared STL-to-SBP pipeline (web + CLI, zero Node deps)
 │       ├── types.ts           # ToolDef, SbpConfig, ToolpathMove, ToolpathSection
 │       ├── tools.ts           # Embedded ATC tool database + default tool config
@@ -100,6 +107,7 @@ meshcraft/
 │       └── worker.ts          # Web Worker entry for uploaded STL processing
 ├── cli/
 │   ├── noise-worker.spec.ts   # npm run test:noise-worker (exact extraction, request lifecycle)
+│   ├── render-geometry.spec.ts # npm run test:render-geometry (original-buffer oracle, bounds, transfer)
 │   ├── stl-to-sbp.ts          # CLI entry point (tsx/Node)
 │   ├── vtdb-reader.ts         # SQLite .vtdb reader (better-sqlite3)
 │   ├── voronoi-relief.spec.ts # npm run test:relief
@@ -133,6 +141,7 @@ meshcraft/
 ### Key Design Decisions
 
 - **Noise worker** (`src/noise/surface.ts`, `controller.ts`, `worker.ts`): a complete immutable snapshot owns each generation. Authoritative settings revisions settle superseded full-resolution waiters. Within one pointer gesture a running coarse request may finish as a labeled display approximation while newer input is queued; its successor samples only the newest queued settings. Release, a new gesture, mode/preset/reset changes and errors retire that preview epoch. Slider drags request at most 120 columns, release requests the selected resolution, and numeric/programmatic-only inputs also finish at full resolution. Every generated-surface export waits for its captured revision at full resolution; edits or mode changes refuse that export. Direct surface reads refuse coarse, pending, failed or stale noise grids. Worker construction failure uses the same builder inline; load failures retain the existing update message without reloading.
+- **Prepared display geometry** (`src/render-geometry.ts`, `src/render-wire-worker.ts`): noise requests prepare full-density Float32 attributes, Uint32 triangle indices and conservative bounds in their owning worker, then transfer them with Float64 heights. Other sources and blocked Worker constructors use the same arithmetic inline. Wire lines are prepared only when requested; view-only first use owns a separate worker retired on surface replacement. Prepared bounds avoid first-draw vertex scans.
 - **Three.js WebGL renderer** (`src/render.ts`): Phong surface with analytical heightfield normals, an on-demand render loop (renders only when state changes), and an elevation-ramp or neutral surface material. Grids up to 400 columns (~250k cells) render interactively. (An earlier Canvas 2D painter's-algorithm renderer was replaced.)
 - **Typed STATE singleton**: `MeshState` interface with 40+ typed keys. Direct mutation — no reactive/observer pattern. The call graph is explicit (slider → debounce → generate → render).
 - **URL state sharing**: `serializeConfig()` encodes only keys differing from defaults as base64url JSON. "Copy Link" button in toolbar. Incompatible older payloads reset to defaults with a toast.
