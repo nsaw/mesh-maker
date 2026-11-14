@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { blendReliefJunction, sampleReliefParamsFromState, VoronoiReliefGen } from '../src/noise/voronoi-relief';
 import { DEFAULTS, STATE } from '../src/state';
-import { generateMesh } from '../src/mesh';
+import { getExportSurface } from '../src/export-surface';
+import { encodeReliefMaster, parseReliefMaster } from '../src/relief-master';
+import { generateNoiseMesh, generateMesh } from '../src/mesh';
 
 // The limit cannot depend on which unequal multiplier becomes the owner or runner-up.
 const values = [0.1, 0.35, 0.8, 0.95];
@@ -62,6 +64,32 @@ try {
   frames.shift()!(0); assert(classes.has('visible'));
   assert.throws(()=>frames.shift()!(0),{name:'RangeError',message:'Relief site enumeration exceeds supported work budget'});
   assert(!classes.has('visible')); assert.equal(STATE.vertices,retained);
+
+  Object.assign(STATE, DEFAULTS, {mode:'noise', noiseType:'simplex', resolution:16});
+  generateNoiseMesh();
+  const record = {vertices:STATE.vertices,cols:STATE.cols,rows:STATE.rows,genTime:STATE.genTime,
+    reliefTruncatedFrom:STATE.reliefTruncatedFrom,reliefCrestClipStatus:STATE.reliefCrestClipStatus};
+  Object.assign(STATE,{resolution:32,noiseType:'voronoi-relief',reliefCellSize:0});
+  generateMesh(); frames.shift()!(0);
+  assert.throws(()=>frames.shift()!(0),RangeError);
+  assert.deepEqual({vertices:STATE.vertices,cols:STATE.cols,rows:STATE.rows,genTime:STATE.genTime,
+    reliefTruncatedFrom:STATE.reliefTruncatedFrom,reliefCrestClipStatus:STATE.reliefCrestClipStatus},record);
+  assert.equal(STATE.vertices, record.vertices);
+  assert(!classes.has('visible'));
+  for (const toolpath of [false,true]) assert.match(String(getExportSurface(toolpath)),/Noise generation failed/);
+  // The refusal belongs to noise. Valid image grids and relief masters remain independent.
+  STATE.mode='depthmap'; assert.notEqual(typeof getExportSurface(),'string');
+  const master = await parseReliefMaster(await encodeReliefMaster({format:'meshcraft-relief',version:1,units:'in',
+    cols:2,rows:2,width:1,height:1,dtype:'float64',rowOrder:'bottom-up',heightOrigin:'panel-back',
+    backing:.1,stock:.75,triangulation:'tr-bl',mask:false},new Float64Array([.5,.75,.25,.6])));
+  STATE.reliefMaster=master;
+  const masterSurface=getExportSurface(); assert(typeof masterSurface!=='string');
+  assert.equal(masterSurface.z,master.heightsIn);
+  Object.assign(STATE,{mode:'noise',noiseType:'simplex'}); generateNoiseMesh();
+  assert.equal(STATE.noiseGenerationError,null);
+  const recovered=getExportSurface(); assert(typeof recovered!=='string');
+  assert.equal(recovered.cols,32); assert.equal(recovered.rows,21);
+
 } finally {
   Object.assign(STATE,previousState);
   if(oldDocument)Object.defineProperty(globalThis,'document',oldDocument);else Reflect.deleteProperty(globalThis,'document');
