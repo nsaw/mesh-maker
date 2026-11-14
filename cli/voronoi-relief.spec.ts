@@ -1,3 +1,4 @@
+import './relief-junction.spec';
 import './gaussian-smoothing.spec';
 import './relief-correctness.spec';
 /**

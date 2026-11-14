@@ -215,20 +215,23 @@ export function generateMesh(): void {
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      if (STATE.mode === 'noise') {
-        generateNoiseMesh();
-      } else if (STATE.mode === 'depthmap') {
-        generateDepthMapMesh();
-      } else if (STATE.drapeMaster) {
-        // DRAPE: the figure (bare or draped) is a relief master built by src/drape-ui.ts.
-        generateReliefMasterPreview();
-      } else {
-        STATE.vertices = null;   // the figure is still loading
+      try {
+        if (STATE.mode === 'noise') {
+          generateNoiseMesh();
+        } else if (STATE.mode === 'depthmap') {
+          generateDepthMapMesh();
+        } else if (STATE.drapeMaster) {
+          // DRAPE: the figure (bare or draped) is a relief master built by src/drape-ui.ts.
+          generateReliefMasterPreview();
+        } else {
+          STATE.vertices = null;   // the figure is still loading
+        }
+        STATE.sbpStats = null;
+        renderViewport();
+        updateStats();
+      } finally {
+        overlay.classList.remove('visible');
       }
-      STATE.sbpStats = null;
-      renderViewport();
-      updateStats();
-      overlay.classList.remove('visible');
     });
   });
 }

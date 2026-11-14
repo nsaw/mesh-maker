@@ -194,6 +194,12 @@ function representativeIndices(length: number, limit: number, rand: () => number
 }
 
 /** smoothstep(edge0, edge1, x) clamped — standard GLSL semantics. */
+/** Pairwise fields fade to permutation-symmetric support at three/four-cell junctions. */
+export function blendReliefJunction(pair: number, triple: number, quad: number, three: number, four: number): number {
+  if (three === 0) return pair;
+  return (1 - three) * pair + (three - four) * triple + four * quad;
+}
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   if (edge1 <= edge0) return x < edge0 ? 0 : 1;
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -1093,6 +1099,9 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // jump there — a 3× wall-width step renders as a cliff along every cell corner.
         const nb2 = idx2 >= 0 ? idx2 : ownerIdx;
         const nb3 = idx3 >= 0 ? idx3 : nb2;
+        const nb4 = idx4 >= 0 ? idx4 : nb3;
+        const jn4S = Number.isFinite(f4)
+          ? smoothstep(0.65, 0.98, 1 - Math.min(1, (f4 - f1) / Math.max(1e-9, f4 + f1))) : 0;
         const e2Side = edgeHash01(ownerIdx, nb2, seed + 59);
         const e2Shared = edgeHash01(Math.min(ownerIdx, nb2), Math.max(ownerIdx, nb2), seed + 53);
         const e3Side = edgeHash01(ownerIdx, nb3, seed + 59);
@@ -1105,7 +1114,15 @@ export class VoronoiReliefGen implements ReliefGenerator {
           ? 0.5 + 0.5 * smoothstep(0, 0.3, edgeRatio)
           : 0.5 - 0.5 * smoothstep(0, 0.3, -edgeRatio);
         const edgeSide = edgeMix * e2Side + (1 - edgeMix) * e3Side;
-        const edgeShared = edgeMix * e2Shared + (1 - edgeMix) * e3Shared;
+        // Every incident edge participates at a junction, including the non-owner pair.
+        const pairShared = edgeMix * e2Shared + (1 - edgeMix) * e3Shared;
+        const shared23 = edgeHash01(Math.min(nb2, nb3), Math.max(nb2, nb3), seed + 53);
+        const trioShared = (e2Shared + e3Shared + shared23) / 3;
+        const quadShared = (e2Shared + e3Shared + shared23
+          + edgeHash01(Math.min(ownerIdx, nb4), Math.max(ownerIdx, nb4), seed + 53)
+          + edgeHash01(Math.min(nb2, nb4), Math.max(nb2, nb4), seed + 53)
+          + edgeHash01(Math.min(nb3, nb4), Math.max(nb3, nb4), seed + 53)) / 6;
+        const edgeShared = blendReliefJunction(pairShared, trioShared, quadShared, jnS, jn4S);
         // Dissolution fades to zero near junction corners: the pairwise edge blend is
         // ill-conditioned where three edges meet (both bisector distances → 0, so the
         // blend flips between adjacent pixels → crest-to-floor steps), and physically
@@ -1116,9 +1133,13 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // weight hits exactly 0.5 on the boundary so both sides agree (see staticMul).
         const ownerMix = 0.5 + 0.5 * Math.min(1, db / Math.max(1e-6, 0.35 * inr));
         const nbMul = edgeMix * staticMul[nb2] + (1 - edgeMix) * staticMul[nb3];
-        const staticMulBlended = ownerMix * staticMul[ownerIdx] + (1 - ownerMix) * nbMul;
+        const staticMulBlended = blendReliefJunction(ownerMix * staticMul[ownerIdx] + (1 - ownerMix) * nbMul,
+          (staticMul[ownerIdx] + staticMul[nb2] + staticMul[nb3]) / 3,
+          (staticMul[ownerIdx] + staticMul[nb2] + staticMul[nb3] + staticMul[nb4]) / 4, jnS, jn4S);
         const nbSlope = edgeMix * slopeMul[nb2] + (1 - edgeMix) * slopeMul[nb3];
-        const slopeBlended = ownerMix * slopeMul[ownerIdx] + (1 - ownerMix) * nbSlope;
+        const slopeBlended = blendReliefJunction(ownerMix * slopeMul[ownerIdx] + (1 - ownerMix) * nbSlope,
+          (slopeMul[ownerIdx] + slopeMul[nb2] + slopeMul[nb3]) / 3,
+          (slopeMul[ownerIdx] + slopeMul[nb2] + slopeMul[nb3] + slopeMul[nb4]) / 4, jnS, jn4S);
         // Tilt must vanish at boundaries for the same reason (its direction is per-cell).
         const ownerFade = Math.max(0, 2 * ownerMix - 1);
         // Ridge crest band: a physical plateau on the shared boundary. The plateau width

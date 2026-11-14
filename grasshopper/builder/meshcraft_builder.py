@@ -67,7 +67,9 @@ try:
     a = "checkpoint: save path = " + _sp
 
     # ── Embedded component scripts ─────────────────────────────────────────
-    NOISE_SCRIPT = """# GHPython component script — MeshCraft | Noise
+    NOISE_SCRIPT = """#! python 2
+# -*- coding: utf-8 -*-
+# GHPython component script — MeshCraft | Noise
 # Runtime: IronPython 2.7 (Rhino 7)
 #
 # Inputs:  noise_type, seed, frequency, octaves, persistence, lacunarity,
@@ -469,6 +471,9 @@ class VoronoiReliefNoise(object):
         if t < 0.0: t = 0.0
         elif t > 1.0: t = 1.0
         return t * t * (3.0 - 2.0 * t)
+    def _junction_blend(self, pair, triple, quad, three, four):
+        if three == 0.0: return pair
+        return (1.0 - three) * pair + (three - four) * triple + four * quad
     def _edge_hash01(self, a, b, seed):
         # v21 per-EDGE hash. ORDERED (a, b) gives each SIDE of a shared ridge its own
         # value (wall asymmetry); pass (min, max) for a value both sides agree on.
@@ -1110,6 +1115,8 @@ class VoronoiReliefNoise(object):
                 # values would jump there and render cliffs along every cell corner).
                 nb2 = idx2 if idx2 >= 0 else idx
                 nb3 = idx3 if idx3 >= 0 else nb2
+                nb4 = idx4 if idx4 >= 0 else nb3
+                jn4_s = self._smoothstep(0.65, 0.98, 1.0 - min(1.0, (f4 - f1) / max(1e-9, f4 + f1))) if f4 < float('inf') else 0.0
                 e2_side = self._edge_hash01(idx, nb2, seed + 59)
                 e2_shared = self._edge_hash01(min(idx, nb2), max(idx, nb2), seed + 53)
                 e3_side = self._edge_hash01(idx, nb3, seed + 59)
@@ -1122,7 +1129,14 @@ class VoronoiReliefNoise(object):
                 else:
                     edge_mix = 0.5 - 0.5 * self._smoothstep(0.0, 0.3, -edge_ratio)
                 edge_side = edge_mix * e2_side + (1.0 - edge_mix) * e3_side
-                edge_shared = edge_mix * e2_shared + (1.0 - edge_mix) * e3_shared
+                pair_shared = edge_mix * e2_shared + (1.0 - edge_mix) * e3_shared
+                shared23 = self._edge_hash01(min(nb2, nb3), max(nb2, nb3), seed + 53)
+                trio_shared = (e2_shared + e3_shared + shared23) / 3.0
+                quad_shared = (e2_shared + e3_shared + shared23
+                    + self._edge_hash01(min(idx, nb4), max(idx, nb4), seed + 53)
+                    + self._edge_hash01(min(nb2, nb4), max(nb2, nb4), seed + 53)
+                    + self._edge_hash01(min(nb3, nb4), max(nb3, nb4), seed + 53)) / 6.0
+                edge_shared = self._junction_blend(pair_shared, trio_shared, quad_shared, jn_s, jn4_s)
                 # Dissolution fades near junction corners (pairwise blend is ill-conditioned
                 # there; physically, references dissolve boundaries MID-EDGE, nodes survive).
                 dissolve = ((1.0 - self._smoothstep(0.06, 0.3, edge_shared)) * self.EDGE_DISSOLVE_MAX
@@ -1130,9 +1144,13 @@ class VoronoiReliefNoise(object):
                 # v21.1 blended static depth multiplier + boundary-fading tilt weight.
                 owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * inr))
                 nb_mul = edge_mix * static_mul[nb2] + (1.0 - edge_mix) * static_mul[nb3]
-                static_mul_blended = owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul
+                static_mul_blended = self._junction_blend(owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul,
+                    (static_mul[idx] + static_mul[nb2] + static_mul[nb3]) / 3.0,
+                    (static_mul[idx] + static_mul[nb2] + static_mul[nb3] + static_mul[nb4]) / 4.0, jn_s, jn4_s)
                 nb_slope = edge_mix * slope_mul[nb2] + (1.0 - edge_mix) * slope_mul[nb3]
-                slope_blended = owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope
+                slope_blended = self._junction_blend(owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope,
+                    (slope_mul[idx] + slope_mul[nb2] + slope_mul[nb3]) / 3.0,
+                    (slope_mul[idx] + slope_mul[nb2] + slope_mul[nb3] + slope_mul[nb4]) / 4.0, jn_s, jn4_s)
                 owner_fade = max(0.0, 2.0 * owner_mix - 1.0)
                 # Ridge crest band: a physical plateau on the shared boundary. The plateau
                 # width SWINGS along each edge with the wall-noise field (chunky-to-thin
@@ -1446,7 +1464,8 @@ else:
             raw.append(n)
 
     z_values = raw
-# mesh_x and mesh_y pass through so Shape component can build the point grid"""
+# mesh_x and mesh_y pass through so Shape component can build the point grid
+"""
 
     SHAPE_SCRIPT = """# GHPython component script — MeshCraft | Shape
 # Runtime: IronPython 2.7 (Rhino 7)
@@ -1519,7 +1538,9 @@ cols = cols_i
 rows = rows_i
 """
 
-    SMOOTH_SCRIPT = """# GHPython component script: MeshCraft | Smooth
+    SMOOTH_SCRIPT = """#! python 2
+# -*- coding: utf-8 -*-
+# GHPython component script: MeshCraft | Smooth
 # Runtime: IronPython 2.7 (Rhino 7)
 # Inputs: pts (list of Point3d), cols, rows, smooth_radius_in (Gaussian sigma, inches)
 # Outputs: pts (list of Point3d)
@@ -1640,7 +1661,8 @@ if sigma > 0.0 and any(p.Z != pts[0].Z for p in pts):
                     total += w
                 out[j * cols_i + i] = weighted / total
         zv = out
-    pts = [rg.Point3d(xs[k], ys[k], zv[k]) for k in range(len(zv))]"""
+    pts = [rg.Point3d(xs[k], ys[k], zv[k]) for k in range(len(zv))]
+"""
 
     PRESETS_SCRIPT = """#! python 2
 # GHPython component script — MeshCraft | Presets
