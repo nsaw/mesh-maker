@@ -1,6 +1,5 @@
 /** Exact extraction fixtures and request-lifecycle regressions. No browser or wall-clock sampler oracle. */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DEFAULTS, STATE } from '../src/state';
 import { PRESET_OWNED_KEYS } from '../src/noise/presets';
@@ -9,19 +8,21 @@ import { NoiseGeneration, NOISE_CHANGED, NOISE_PENDING, type NoiseOutcome, type 
 import { packNoiseSurface, type NoiseWorkerInput, type NoiseWorkerOutput } from '../src/noise/messages';
 import { generateNoiseMesh } from '../src/mesh';
 import { getExportSurface } from '../src/export-surface';
+import { historicalNoiseSurface } from './noise-historical-sampler';
+import { assertHistoricalCoordinates, historicalCoordinates } from './noise-historical-oracle';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/noise-surface-baseline.json', import.meta.url), 'utf8')) as {
   source: string;
   fixtures: { name: string; settings: object; hash: string; cols: number; rows: number; truncatedFrom: number; crestClipStatus: string }[];
 };
 assert.equal(fixture.source, '859c97ea-inline-complete-support-exact-order');
-for (const item of fixture.fixtures) {
+for (const [index, item] of fixture.fixtures.entries()) {
   Object.assign(STATE, DEFAULTS, item.settings);
   const params = noiseSurfaceParams(STATE);
   assert(Object.isFrozen(params));
   const surface = buildNoiseSurface(params);
-  const bytes = Buffer.from(new Float64Array(surface.vertices.flat()).buffer);
-  assert.equal(createHash('sha256').update(bytes).digest('hex').replace(/(.{8})(?=.)/g, '$1-'), item.hash, `${item.name} pre-move output`);
+  assertHistoricalCoordinates(surface.vertices, historicalCoordinates[index], `${item.name} recorded pre-move output`);
+  assert.deepEqual(surface.vertices, historicalNoiseSurface().vertices, `${item.name} exact runtime pre-move output`);
   assert.deepEqual([surface.cols, surface.rows, surface.truncatedFrom, surface.crestClipStatus],
     [item.cols, item.rows, item.truncatedFrom, item.crestClipStatus], `${item.name} metadata`);
   generateNoiseMesh();
@@ -231,4 +232,4 @@ Object.assign(STATE, DEFAULTS, { resolution: 8 }); generateNoiseMesh();
 STATE.seed++;
 assert.equal(getExportSurface(), NOISE_CHANGED);
 Object.assign(STATE, DEFAULTS);
-process.stdout.write(`Noise worker contracts passed; ${fixture.fixtures.length} pre-move surfaces byte-identical.\n`);
+process.stdout.write(`Noise worker contracts passed; ${fixture.fixtures.length} pre-move surfaces exact within runtime.\n`);
