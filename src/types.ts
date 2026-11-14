@@ -1,3 +1,4 @@
+import type { SimplexKernelDescription } from './noise/generators';
 export interface NoiseGenerator {
   noise(x: number, y: number): number;
   /** Discriminator for grid-aware generators that bypass the per-pixel sampleNoiseGrid loop.
@@ -146,12 +147,13 @@ export interface ReliefSiteSet {
 
 /** Effective producer values used by both ownership queries and later cell-edge extraction. */
 export interface ReliefQueryDescription {
-  implementation: 'meshcraft-relief-query/1';
+  implementation: 'meshcraft-relief-query/2';
+  ownerPolicy: 'exact-represented-metric-stable-id-v1';
   meshX: number;
   meshY: number;
   seed: number;
   metric: Readonly<{ cosA: number; sinA: number; scale: number }>;
-  warp: Readonly<{ amplitude: number; frequency: number; seed: number }>;
+  warp: Readonly<{ amplitude: number; frequency: number; seed: number; kernel: SimplexKernelDescription | null }>;
 }
 export interface ReliefSourceSnapshot { sites: ReliefSiteSet; query: ReliefQueryDescription }
 
@@ -166,6 +168,8 @@ export interface ReliefSampleParams extends ReliefParams {
 }
 
 export interface NoiseConfig {
+  cellJitter?: number;
+  cellMetric?: 'euclidean' | 'manhattan' | 'chebyshev';
   gaborAngle?: number;
   gaborBandwidth?: number;
 }
@@ -182,12 +186,10 @@ export interface NoiseGridParams {
   meshX: number;
   meshY: number;
   frequency: number;
-  noiseExp: number;
+  invert: boolean;
   peakExp: number;
   valleyExp: number;
   valleyFloor: number;
-  contrast: number;
-  sharpness: number;
   octaves: number;
   persistence: number;
   lacunarity: number;

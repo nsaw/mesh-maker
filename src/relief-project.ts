@@ -3,7 +3,8 @@ import { CURRENT_PAYLOAD_VERSION, DEFAULTS } from './state';
 import type { ReliefQueryDescription, ReliefSiteSet } from './types';
 import { buildNoiseSurface, NOISE_SURFACE_KEYS, noiseSurfaceParams, type NoiseSurface, type NoiseSurfaceParams } from './noise/surface';
 import { describeReliefQuery, sampleReliefParamsFromState } from './noise/voronoi-relief';
-import { copyReliefSource, validateReliefSites } from './noise/relief-sites';
+import { SIMPLEX_KERNEL_IMPLEMENTATION } from './noise/generators';
+import { copyReliefSource, sameReliefKernel, validateReliefSites } from './noise/relief-sites';
 
 export const MAX_PROJECT_BYTES = 1_000_000;
 export const MAX_PROJECT_GRID_NODES = 4_194_304;
@@ -12,9 +13,9 @@ export interface ReliefProject { params: ReliefProjectParams; sites: ReliefSiteS
 const PARAM_KEYS = NOISE_SURFACE_KEYS.filter((key): key is keyof ReliefProjectParams => key !== 'reliefSites' && key !== 'reliefRevision');
 type NumericKey = { [K in keyof ReliefProjectParams]: ReliefProjectParams[K] extends number ? K : never }[keyof ReliefProjectParams];
 const RANGES: Record<NumericKey, readonly [number, number, boolean?]> = {
-  frequency: [0, 5], amplitude: [0, 2.6], noiseExp: [0.01, 16], peakExp: [0.01, 16], valleyExp: [0.01, 16], valleyFloor: [0, 1], offset: [-2, 2],
+  frequency: [0, 5], cellJitter: [0, 1], amplitude: [0, 2.6], peakExp: [0.01, 16], valleyExp: [0.01, 16], valleyFloor: [0, 1], offset: [-2, 2],
   seed: [-Number.MAX_VALUE, Number.MAX_VALUE], octaves: [1, 8, true], persistence: [0, 1], lacunarity: [0.1, 8], distortion: [0, 2], warpFreq: [0.02, 0.5], warpCurl: [0, 1],
-  contrast: [0, 8], sharpness: [0, 8], gaborAngle: [0, 360], gaborBandwidth: [0.01, 8],
+  gaborAngle: [0, 360], gaborBandwidth: [0.01, 8],
   reliefCellSize: [0.2, 6], reliefJitter: [0, 1], reliefRelaxIterations: [0, 2, true], reliefSeamDepth: [0.05, 1], reliefAnisotropy: [0, 2], reliefAnisotropyAngle: [0, 360],
   reliefAttractorX: [0, 1], reliefAttractorY: [0, 1], reliefAttractorRadius: [0.001, 4], reliefAttractorFalloff: [0.05, 8], reliefDensityStrength: [0, 2], reliefIntensityStrength: [0, 1],
   reliefTransitionSoftness: [0, 1], reliefCellSizeGradient: [0, 2], reliefVoidStrength: [0, 1], reliefInvertProfile: [0, 1, true], reliefSeamSharpness: [0, 1],
@@ -24,7 +25,7 @@ const RANGES: Record<NumericKey, readonly [number, number, boolean?]> = {
   reliefRadialStrength: [0, 4], reliefRadialFalloff: [0.02, 0.6], reliefRadialGrow: [0, 2], reliefRadialWarp: [0, 1], meshX: [1, 36], meshY: [1, 24], resolution: [2, 1024, true], smoothRadiusIn: [0, 1], baseThickness: [0.01, 2.6],
 };
 const ENUMS: Record<string, readonly string[]> = {
-  noiseType: ['voronoi-relief'], reliefPolarity: ['domes', 'pockets'], reliefProfile: ['hemisphere', 'cosine', 'parabolic'],
+  noiseType: ['voronoi-relief'], cellMetric: ['euclidean', 'manhattan', 'chebyshev'], reliefPolarity: ['domes', 'pockets'], reliefProfile: ['hemisphere', 'cosine', 'parabolic'],
   reliefAttractorMode: ['none', 'vertical', 'horizontal', 'radial', 'point'], reliefBaseMode: ['flat', 'wave'], reliefRadialMode: ['rays', 'rings', 'spiral'],
 };
 function record(value: unknown, keys: readonly string[]): Record<string, unknown> {
@@ -64,19 +65,36 @@ export function validateReliefProjectParams(state: NoiseSurfaceParams): ReliefPr
   return params(Object.fromEntries(PARAM_KEYS.map(key => [key, state[key]])));
 }
 function query(value: unknown): ReliefQueryDescription {
-  const q = record(value, ['implementation', 'meshX', 'meshY', 'seed', 'metric', 'warp']);
-  if (q.implementation !== 'meshcraft-relief-query/1') throw new Error('Unsupported relief query implementation');
-  const m = record(q.metric, ['cosA', 'sinA', 'scale']), w = record(q.warp, ['amplitude', 'frequency', 'seed']);
+  const q = record(value, ['implementation', 'ownerPolicy', 'meshX', 'meshY', 'seed', 'metric', 'warp']);
+  if (q.implementation !== 'meshcraft-relief-query/2' || q.ownerPolicy !== 'exact-represented-metric-stable-id-v1') throw new Error('Unsupported relief query implementation');
+  const m = record(q.metric, ['cosA', 'sinA', 'scale']), w = record(q.warp, ['amplitude', 'frequency', 'seed', 'kernel']);
   const metric = Object.freeze({cosA: number(m.cosA), sinA: number(m.sinA), scale: number(m.scale)});
-  const warp = Object.freeze({amplitude: number(w.amplitude), frequency: number(w.frequency), seed: number(w.seed)});
-  return Object.freeze({implementation: q.implementation, meshX: number(q.meshX), meshY: number(q.meshY), seed: number(q.seed), metric, warp});
+  let kernel: ReliefQueryDescription['warp']['kernel'] = null;
+  if (w.kernel !== null) {
+    const k = record(w.kernel, ['implementation', 'perm', 'grad2']);
+    if (k.implementation !== SIMPLEX_KERNEL_IMPLEMENTATION || !Array.isArray(k.perm) || k.perm.length !== 512
+      || !Array.isArray(k.grad2) || k.grad2.length !== 12) throw new Error('Unsupported relief warp kernel');
+    const perm = k.perm.map(value => {
+      const n = number(value);
+      if (!Number.isInteger(n) || n < 0 || n > 255) throw new Error('Invalid warp permutation');
+      return n;
+    });
+    const grad2 = k.grad2.map(value => {
+      if (!Array.isArray(value) || value.length !== 2) throw new Error('Invalid warp gradient');
+      return Object.freeze([number(value[0]), number(value[1])] as const);
+    });
+    kernel = Object.freeze({implementation: k.implementation, perm: Object.freeze(perm), grad2: Object.freeze(grad2)});
+  }
+  const warp = Object.freeze({amplitude: number(w.amplitude), frequency: number(w.frequency), seed: number(w.seed), kernel});
+  return Object.freeze({implementation: q.implementation, ownerPolicy: q.ownerPolicy, meshX: number(q.meshX), meshY: number(q.meshY), seed: number(q.seed), metric, warp});
 }
 function checkQuery(settings: ReliefProjectParams, description: ReliefQueryDescription): void {
   const rows = Math.max(4, Math.round(settings.resolution * settings.meshY / settings.meshX));
   const expected = describeReliefQuery(sampleReliefParamsFromState(settings.resolution, rows, settings.meshX, settings.meshY, settings.seed, settings));
-  if (!Object.is(expected.meshX, description.meshX) || !Object.is(expected.meshY, description.meshY) || expected.seed !== description.seed
+  if (!Object.is(expected.meshX, description.meshX) || !Object.is(expected.meshY, description.meshY) || !Object.is(expected.seed, description.seed)
     || Object.keys(expected.metric).some(key => !Object.is(expected.metric[key as keyof typeof expected.metric], description.metric[key as keyof typeof expected.metric]))
-    || Object.keys(expected.warp).some(key => !Object.is(expected.warp[key as keyof typeof expected.warp], description.warp[key as keyof typeof expected.warp]))) throw new Error('Project query metadata disagrees with its generation parameters');
+    || (['amplitude', 'frequency', 'seed'] as const).some(key => !Object.is(expected.warp[key], description.warp[key]))
+    || !sameReliefKernel(expected.warp.kernel, description.warp.kernel)) throw new Error('Project query metadata disagrees with its generation parameters');
 }
 function bytesToBase64(bytes: Uint8Array): string {
   let text = '';

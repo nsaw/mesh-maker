@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SimplexNoiseGen } from '../src/noise/generators';
 import { getEventListeners } from 'node:events';
 import { CellGraphController } from '../src/cell-graph/controller';
 import type { CellGraphWorkerPort, CellGraphDeadline } from '../src/cell-graph/controller';
@@ -48,12 +49,13 @@ const source: ReliefSourceSnapshot = {
     truncatedFrom: 0,
   },
   query: {
-    implementation: 'meshcraft-relief-query/1',
+    implementation: 'meshcraft-relief-query/2',
+    ownerPolicy: 'exact-represented-metric-stable-id-v1',
     meshX: 4,
     meshY: 4,
     seed: 7,
     metric: { cosA: 1, sinA: 0, scale: 1 },
-    warp: { amplitude: 0, frequency: 0.1, seed: 37 },
+    warp: { amplitude: 0, frequency: 0.1, seed: 37, kernel: null },
   },
 };
 function harness(factory?: () => FakeWorker) {
@@ -88,6 +90,7 @@ const terminalCases = [
   'id-mismatch',
   'revision-mismatch',
   'graph-mismatch',
+  'implementation-mismatch',
   'malformed',
   'timeout',
 ] as const;
@@ -141,6 +144,11 @@ for (const terminal of terminalCases) {
       const built = buildCellGraph(worker.message!);
       assert.ok(built.ok);
       worker.reply({ ok: true, graph: { ...built.graph, revision: 6 } });
+      break;
+    }
+    case 'implementation-mismatch': {
+      const built=buildCellGraph(worker.message!);assert.ok(built.ok);
+      worker.reply({ok:true,graph:{...built.graph,implementation:'meshcraft-relief-query/1'}});
       break;
     }
     case 'malformed':
@@ -229,6 +237,24 @@ assert.equal(workers[1].terminated, false);
 workers[1].reply();
 assert.equal((await second).ok, true);
 released(workers[1], deadline);
+
+// Kernel metadata is privately copied before transfer; retired-query identities never reach a worker.
+{
+  const active=structuredClone(source);
+  active.query.warp={amplitude:0.4,frequency:0.1,seed:37,kernel:structuredClone(new SimplexNoiseGen(37).describeKernel())};
+  const {controller,workers,deadline}=harness();
+  const pending=controller.request({source:active,revision:8});
+  const posted=workers[0].message!.source.query.warp.kernel!;
+  const perm=posted.perm[0],gradient=posted.grad2[0][0];
+  Reflect.set(active.query.warp.kernel!.perm,0,perm^1);
+  Reflect.set(active.query.warp.kernel!.grad2[0],0,-gradient);
+  assert.equal(posted.perm[0],perm);assert.equal(posted.grad2[0][0],gradient);
+  controller.cancel();assert.equal((await pending).ok,false);released(workers[0],deadline);
+  const stale=structuredClone(source);Reflect.set(stale.query,'implementation','meshcraft-relief-query/1');
+  const invalid=await controller.request({source:stale,revision:9});
+  assert(!invalid.ok && /implementation/.test(invalid.reason));
+  assert.equal(workers.length,1);assert.equal(deadline.active,0);
+}
 
 // Construction can synchronously cancel. Its returned port must still be retired.
 const duringConstruction = new FakeWorker();

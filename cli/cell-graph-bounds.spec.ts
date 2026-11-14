@@ -26,6 +26,29 @@ assert.ok(
 assert.throws(() => {
   (kernel.perm as number[])[0] = 999;
 });
+// Independent integer Fisher-Yates construction binds the reviewed algorithm, not only its tag.
+const fisher=spawnSync('python3',['-c',String.raw`
+import json,sys,math
+M=0xffffffff
+out=[]
+for seed in json.load(sys.stdin):
+ t=seed&M;p=list(range(256))
+ for i in range(255,0,-1):
+  t=(t+0x6D2B79F5)&M;r=((t^(t>>15))*(t|1))&M
+  r=(r^((r+(((r^(r>>7))*(r|61))&M))&M))&M
+  j=math.floor(((r^(r>>14))&M)/4294967296.0*(i+1))
+  p[i],p[j]=p[j],p[i]
+ out.append(p+p)
+print(json.dumps(out))
+`],{input:JSON.stringify([0,7,37,0xffffffff,4294967325]),encoding:'utf8'});
+assert.equal(fisher.status,0,fisher.stderr);
+const independentPerms=JSON.parse(fisher.stdout) as number[][];
+[0,7,37,0xffffffff,4294967325].forEach((seed,i)=>{
+  const actual=new SimplexNoiseGen(seed).describeKernel();
+  assert.equal(actual.implementation,'meshcraft-simplex2-fisher-yates-mulberry32-v1');
+  assert.deepEqual(actual.perm,independentPerms[i]);
+});
+
 const samples: [number, number][] = [];
 const G = (3 - Math.sqrt(3)) / 6;
 for (let i = 0; i < 90; i++)
@@ -94,17 +117,25 @@ assert.ok(shrunkenDerivativeFails > 0, 'halved derivative enclosure negative con
 assert.equal(nextUp(0), Number.MIN_VALUE);
 assert.equal(nextDown(0), -Number.MIN_VALUE);
 assert.deepEqual(sqrtI([0, 0]), [0, 0]);
-const certificate = certifyWarp(
-  {
-    implementation: 'meshcraft-relief-query/1',
+const producerQuery = {
+    implementation: 'meshcraft-relief-query/2' as const,
+    ownerPolicy: 'exact-represented-metric-stable-id-v1' as const,
     meshX: 4,
     meshY: 4,
     seed: 7,
     metric: { cosA: 1, sinA: 0, scale: 1 },
-    warp: { amplitude: 0.4, frequency: 0.1, seed: 37 },
-  },
-  unlimited,
-);
+    warp: { amplitude: 0.4, frequency: 0.1, seed: 37, kernel: new SimplexNoiseGen(37).describeKernel() },
+  };
+const certificate = certifyWarp(producerQuery, unlimited);
+
+for(const mutation of ['query1','old-tag','permutation','gradient'] as const){
+  const altered=structuredClone(producerQuery);
+  if(mutation==='query1')Reflect.set(altered,'implementation','meshcraft-relief-query/1');
+  else if(mutation==='old-tag')Reflect.set(altered.warp.kernel,'implementation','meshcraft-simplex2-sine-table-v1');
+  else if(mutation==='permutation')Reflect.set(altered.warp.kernel.perm,0,altered.warp.kernel.perm[0]^1);
+  else Reflect.set(altered.warp.kernel.grad2[0],0,-altered.warp.kernel.grad2[0][0]);
+  assert.throws(()=>certifyWarp(altered,unlimited),/implementation|policy|kernel/);
+}
 assert.ok(certificate.lipschitz < 1);
 assert.throws(() => invertWarp(certificate, 100, 100, unlimited), /contraction proof rectangle/);
 for (const [qx, qy] of [
@@ -120,12 +151,13 @@ for (const [qx, qy] of [
 for (const amplitude of [1e-10, 1.0000000000000002e-10, 2 ** -30]) {
   const tiny = certifyWarp(
     {
-      implementation: 'meshcraft-relief-query/1',
+      implementation: 'meshcraft-relief-query/2',
+    ownerPolicy: 'exact-represented-metric-stable-id-v1',
       meshX: nextUp(4),
       meshY: nextDown(4),
       seed: 7,
       metric: { cosA: 1, sinA: 0, scale: 1 },
-      warp: { amplitude, frequency: 0.1, seed: 37 },
+      warp: { amplitude, frequency: 0.1, seed: 37, kernel: new SimplexNoiseGen(37).describeKernel() },
     },
     unlimited,
   );
@@ -162,12 +194,13 @@ assert.throws(
   () =>
     certifyWarp(
       {
-        implementation: 'meshcraft-relief-query/1',
+        implementation: 'meshcraft-relief-query/2',
+    ownerPolicy: 'exact-represented-metric-stable-id-v1',
         meshX: 4,
         meshY: 4,
         seed: 7,
         metric: { cosA: 1, sinA: 0, scale: 1 },
-        warp: { amplitude: 50, frequency: 2, seed: 37 },
+        warp: { amplitude: 50, frequency: 2, seed: 37, kernel: new SimplexNoiseGen(37).describeKernel() },
       },
       unlimited,
     ),

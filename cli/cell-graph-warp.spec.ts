@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { rankSitesExactly } from './exact-metric-rank-oracle';
 import { buildCellGraph } from '../src/cell-graph/graph';
 import { cellGraphDxf } from '../src/cell-graph/dxf';
 import { SimplexNoiseGen } from '../src/noise/generators';
@@ -77,12 +78,13 @@ for (const metric of [
       truncatedFrom: 0,
     },
     query: {
-      implementation: 'meshcraft-relief-query/1' as const,
+      implementation: 'meshcraft-relief-query/2' as const,
+      ownerPolicy: 'exact-represented-metric-stable-id-v1' as const,
       meshX: 4,
       meshY: 4,
       seed: 7,
       metric,
-      warp: { amplitude: 0.4, frequency: 0.1, seed: 37 },
+      warp: { amplitude: 0.4, frequency: 0.1, seed: 37, kernel: new SimplexNoiseGen(37).describeKernel() },
     },
   };
   const result = buildCellGraph({ source, revision: 1 });
@@ -152,6 +154,11 @@ for (const name of ['relief-pockets', 'relief-starburst', 'relief-vertical', 're
 
   const oracle = reliefOwnerOracle(source),
     m = source.query.metric;
+  const positions=Array.from(sites.ids,(_,i)=>({x:sites.xy[2*i],y:sites.xy[2*i+1]}));
+  const exactOwner=(x:number,y:number):number=>{
+    const q=warp(x,y);
+    return sites.ids[rankSitesExactly(positions,q[0],q[1],m.cosA,m.sinA,m.scale)[0]];
+  };
   let checked = 0;
   for (const path of graph.inner)
     for (
@@ -175,6 +182,10 @@ for (const name of ['relief-pockets', 'relief-starburst', 'relief-vertical', 're
         oracle(x - (dy / length) * e, y + (dx / length) * e),
         oracle(x + (dy / length) * e, y - (dx / length) * e),
       ];
+      assert.deepEqual(owners,[
+        exactOwner(x - (dy / length) * e, y + (dx / length) * e),
+        exactOwner(x + (dy / length) * e, y - (dx / length) * e),
+      ],`${name}: independent exact represented-metric owner ordering`);
       // Near a junction an offset can enter a third cell; check only unambiguous pair samples.
       if (owners.every((owner) => owner !== null && path.owners.includes(owner))) {
         assert.notEqual(owners[0], owners[1]);
@@ -189,7 +200,7 @@ for (const name of ['relief-pockets', 'relief-starburst', 'relief-vertical', 're
         sites,
         query: {
           ...source.query,
-          warp: { ...source.query.warp, amplitude: 0 },
+          warp: { ...source.query.warp, amplitude: 0, kernel: null },
         },
       },
       revision: 17,

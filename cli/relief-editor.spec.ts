@@ -169,10 +169,15 @@ await preview; assert.equal(generation.completedReliefSource(), null, 'preview m
 const full = generation.start(params, 'full');
 assert.equal(generation.completedReliefSource(), null, 'pending full source is unavailable');
 noiseWorkers[1].onmessage!({data: {type: 'result', requestId: 2, surface: packNoiseSurface(surface)}} as MessageEvent<NoiseWorkerOutput>);
-await full;
+const fullOutcome = await full;
 assert.deepEqual(generation.completedReliefSource()!.sites.xy, source.sites.xy);
 const published = generation.completedReliefSource()!; published.sites.xy.fill(0);
 assert.deepEqual(generation.completedReliefSource()!.sites.xy, source.sites.xy, 'completed source readers cannot mutate retained producer buffers');
+assert('surface' in fullOutcome && fullOutcome.surface.reliefSource);
+const completedMetadata = fullOutcome.surface.reliefSource;
+fullOutcome.surface.reliefSource = {...completedMetadata, sites: {...completedMetadata.sites, xy: new Float64Array(completedMetadata.sites.xy.length)}};
+assert.deepEqual(generation.completedReliefSource()!.sites.xy, source.sites.xy, 'a published surface cannot mutate the editor metadata adapter');
+assert.deepEqual(generation.completedSource(params)!.source.sites.xy, source.sites.xy, 'both editor entry points read the same privately retained source');
 const oldWorker = noiseWorkers[1];
 generation.invalidate({...params, seed: params.seed + 1});
 assert.equal(generation.completedReliefSource(), null, 'changed input retires the full source');

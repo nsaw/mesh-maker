@@ -1,3 +1,5 @@
+#! python 2
+# -*- coding: utf-8 -*-
 # GHPython component script — MeshCraft | Noise
 # Runtime: IronPython 2.7 (Rhino 7)
 #
@@ -100,11 +102,295 @@ mesh_y      = float(mesh_y)
 
 # ── Noise classes ─────────────────────────────────────────────────────────────
 
+class _Mulberry32(object):
+    def __init__(self, seed): self.state = int(seed) & 0xffffffff
+    def next(self):
+        self.state = (self.state + 0x6D2B79F5) & 0xffffffff
+        r = self.state
+        r = ((r ^ (r >> 15)) * (r | 1)) & 0xffffffff
+        r ^= (r + (((r ^ (r >> 7)) * (r | 61)) & 0xffffffff)) & 0xffffffff
+        return float((r ^ (r >> 14)) & 0xffffffff) / 4294967296.0
+
+# BEGIN SHARED SITE GRID
+class _SiteGrid(object):
+    # Squared differences stay finite within this supported coordinate range.
+    MAX_COORDINATE = 1e150
+    EPSILON = 2.220446049250313e-16
+
+    @staticmethod
+    def _dyadic(value):
+        if value != value or abs(value) == float('inf'):
+            raise ValueError('Metric comparison requires finite coordinates')
+        if value == 0.0:
+            return (0, 0)
+        mantissa, exponent = math.frexp(value)
+        return (int(math.ldexp(mantissa, 53)), exponent - 53)
+
+    @staticmethod
+    def _dyadic_add(a, b):
+        exponent = min(a[1], b[1])
+        return ((a[0] << (a[1] - exponent)) + (b[0] << (b[1] - exponent)), exponent)
+
+    @staticmethod
+    def _dyadic_sub(a, b):
+        return _SiteGrid._dyadic_add(a, (-b[0], b[1]))
+
+    @staticmethod
+    def _dyadic_mul(a, b):
+        return (a[0] * b[0], a[1] + b[1])
+
+    @staticmethod
+    def exact_metric_order(a, b, x, y, c=1.0, s=0.0, scale=1.0):
+        if a[0] == b[0] and a[1] == b[1]:
+            return 0
+        dyadic = _SiteGrid._dyadic
+        add = _SiteGrid._dyadic_add
+        sub = _SiteGrid._dyadic_sub
+        mul = _SiteGrid._dyadic_mul
+        ax, ay = dyadic(a[0]), dyadic(a[1])
+        ux, uy = sub(dyadic(b[0]), ax), sub(dyadic(b[1]), ay)
+        vx = sub(mul((2, 0), sub(dyadic(x), ax)), ux)
+        vy = sub(mul((2, 0), sub(dyadic(y), ay)), uy)
+        if scale > 1.0001:
+            dc, ds, dk = dyadic(c), dyadic(s), dyadic(scale)
+            def transform(px, py):
+                return mul(add(mul(px, dc), mul(py, ds)), dk), sub(mul(py, dc), mul(px, ds))
+            u, v = transform(ux, uy), transform(vx, vy)
+        else:
+            u, v = (ux, uy), (vx, vy)
+        sign = add(mul(u[0], v[0]), mul(u[1], v[1]))[0]
+        return -1 if sign < 0 else 1 if sign > 0 else 0
+
+    @staticmethod
+    def ordering(sites, x, y, cos_a=1.0, sin_a=0.0, scale=1.0, squared=False, coordinate_scale=None):
+        if coordinate_scale is None:
+            coordinate_scale = max([1.0] + [abs(v) for p in sites for v in p[:2]])
+        factor = 1.0 if scale <= 1.0001 else max(1.0, abs(cos_a) + abs(sin_a)) * max(1.0, abs(scale))
+        magnitude = max(1.0, coordinate_scale, abs(x), abs(y)) * factor
+        error = 256 * _SiteGrid.EPSILON * magnitude
+        def precedes(index, current, distance, current_distance):
+            if current < 0 or current_distance == float('inf'):
+                return True
+            difference = distance - current_distance
+            guard = error * (2 * max(1.0, distance, current_distance) + error) if squared else error
+            if difference < -guard:
+                return True
+            if difference > guard:
+                return False
+            order = _SiteGrid.exact_metric_order(sites[index], sites[current], x, y, cos_a, sin_a, scale)
+            return order < 0 or (order == 0 and index < current)
+        return precedes
+
+    def __init__(self, sites, spacing, bounds=None):
+        self.sites = sites
+        if bounds is None:
+            if sites:
+                xs = [p[0] for p in sites]
+                ys = [p[1] for p in sites]
+                bounds = (min(xs), min(ys), max(xs), max(ys))
+            else:
+                bounds = (0.0, 0.0, 0.0, 0.0)
+        if any(v != v or abs(v) > self.MAX_COORDINATE for v in bounds) or spacing != spacing or spacing <= 0 or spacing == float('inf'):
+            raise ValueError('Site index bounds or spacing exceed supported numeric range')
+        self.min_x, self.min_y, self.max_x, self.max_y = bounds
+        self.coordinate_scale = max([1.0] + [abs(v) for v in bounds])
+        width = self.max_x - self.min_x
+        height = self.max_y - self.min_y
+        if width < 0 or height < 0:
+            raise ValueError('Site index bounds are reversed')
+        self.spacing = max(spacing, width / 4096.0, height / 4096.0)
+        self.columns = max(1, int(math.floor(width / self.spacing)) + 1)
+        self.rows = max(1, int(math.floor(height / self.spacing)) + 1)
+        self.buckets = {}
+        for i in range(len(sites)):
+            self.add(i)
+
+    @classmethod
+    def from_sites(cls, sites, bounds=None):
+        if not sites:
+            return cls(sites, 1.0)
+        xs = [p[0] for p in sites]
+        ys = [p[1] for p in sites]
+        measured = (min(xs), min(ys), max(xs), max(ys))
+        bounds = bounds if bounds is not None else measured
+        width = measured[2] - measured[0]
+        height = measured[3] - measured[1]
+        spacing = math.sqrt(width) * math.sqrt(height) / math.sqrt(len(sites))
+        if spacing <= 0:
+            spacing = max(width, height) / len(sites) or 1.0
+        return cls(sites, spacing, bounds)
+
+    def _column(self, x):
+        return max(0, min(self.columns - 1, int(math.floor((x - self.min_x) / self.spacing))))
+
+    def _row(self, y):
+        return max(0, min(self.rows - 1, int(math.floor((y - self.min_y) / self.spacing))))
+
+    def add(self, index):
+        p = self.sites[index]
+        if any(v != v or abs(v) > self.MAX_COORDINATE for v in p[:2]):
+            raise ValueError('Site coordinates exceed supported numeric range')
+        if not (self.min_x <= p[0] <= self.max_x and self.min_y <= p[1] <= self.max_y):
+            raise ValueError('Site lies outside index bounds')
+        key = (self._column(p[0]), self._row(p[1]))
+        self.buckets.setdefault(key, []).append(index)
+
+    def move(self, index, x, y):
+        if not (self.min_x <= x <= self.max_x and self.min_y <= y <= self.max_y):
+            raise ValueError('Site move lies outside index bounds')
+        p = self.sites[index]
+        self.buckets[(self._column(p[0]), self._row(p[1]))].remove(index)
+        self.coordinate_scale = max(self.coordinate_scale, abs(x), abs(y))
+        p[0] = x
+        p[1] = y
+        self.add(index)
+
+    def has_within(self, x, y, radius, exclude=-1):
+        if any(v != v or abs(v) > self.MAX_COORDINATE for v in [x, y, radius]) or radius < 0:
+            raise ValueError('Site query coordinates or radius exceed supported numeric range')
+        if not self.sites:
+            return False
+        radius2 = radius * radius
+        margin = 16 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), radius)
+        for j in range(self._row(y - radius - margin), self._row(y + radius + margin) + 1):
+            for i in range(self._column(x - radius - margin), self._column(x + radius + margin) + 1):
+                for index in self.buckets.get((i, j), ()):
+                    if index == exclude:
+                        continue
+                    dx = self.sites[index][0] - x
+                    dy = self.sites[index][1] - y
+                    if dx * dx + dy * dy < radius2:
+                        return True
+        return False
+
+    def within_radius(self, x, y, radius, cos_a=1.0, sin_a=0.0, scale=1.0):
+        if radius != radius or radius < 0 or radius > self.MAX_COORDINATE:
+            raise ValueError('Site radius exceeds supported numeric range')
+        result = []
+        margin = 16 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), radius)
+        isotropic = scale <= 1.0001
+        for j in range(self._row(y - radius - margin), self._row(y + radius + margin) + 1):
+            for i in range(self._column(x - radius - margin), self._column(x + radius + margin) + 1):
+                for index in self.buckets.get((i, j), ()):
+                    dx = x - self.sites[index][0]
+                    dy = y - self.sites[index][1]
+                    xr = dx * cos_a + dy * sin_a
+                    yr = -dx * sin_a + dy * cos_a
+                    d = math.sqrt(dx * dx + dy * dy) if isotropic else math.sqrt((xr * scale) ** 2 + yr * yr)
+                    if d < radius:
+                        result.append((index, d))
+        return sorted(result, key=lambda item: item[0])
+
+    def bisector_distance(self, x, y, owner, index, cos_a=1.0, sin_a=0.0, scale=1.0):
+        dx = self.sites[index][0] - self.sites[owner][0]
+        dy = self.sites[index][1] - self.sites[owner][1]
+        qx = x - self.sites[owner][0]; qy = y - self.sites[owner][1]
+        if scale > 1.0001:
+            sx = (dx * cos_a + dy * sin_a) * scale
+            dy = -dx * sin_a + dy * cos_a; dx = sx
+            tx = (qx * cos_a + qy * sin_a) * scale
+            qy = -qx * sin_a + qy * cos_a; qx = tx
+        separation = math.hypot(dx, dy)
+        if separation == 0.0:
+            return float('inf')  # Coincident IDs retain field weights, but define no plane.
+        return max(0.0, separation / 2.0 - qx * (dx / separation) - qy * (dy / separation))
+
+    def boundary_distance(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0):
+        return self.boundary_neighborhood(x, y, owner, nearest, bound, cos_a, sin_a, scale)[0]
+
+    def boundary_neighborhood(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0, support_radius=0.0):
+        margin = 64 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), nearest, bound) * max(1.0, scale)
+        candidates = self.within_radius(x, y, max(support_radius, nearest + 2 * bound + margin), cos_a, sin_a, scale)
+        for index, distance in candidates:
+            if index == owner:
+                continue
+            plane = self.bisector_distance(x, y, owner, index, cos_a, sin_a, scale)
+            bound = min(bound, plane)
+        return bound, candidates
+
+    def nearest(self, x, y, distance_limit=float('inf')):
+        if x != x or y != y or abs(x) > self.MAX_COORDINATE or abs(y) > self.MAX_COORDINATE:
+            raise ValueError('Site query coordinates exceed supported numeric range')
+        if distance_limit != distance_limit or distance_limit < 0:
+            raise ValueError('Site index distance limit must be nonnegative')
+        if not self.sites:
+            return 0
+        cx = self._column(x)
+        cy = self._row(y)
+        best = 0
+        best_d = distance_limit
+        have_owner = False
+        precedes = self.ordering(self.sites, x, y, squared=True, coordinate_scale=self.coordinate_scale)
+        # Distance to the occupied bounds on the perpendicular axis strengthens the bound
+        # for collinear populations and warped queries outside the board.
+        dx_bounds = max(0.0, self.min_x - x, x - self.max_x)
+        dy_bounds = max(0.0, self.min_y - y, y - self.max_y)
+        ring = 0
+        while ring < max(self.columns, self.rows):
+            left = max(0, cx - ring)
+            right = min(self.columns - 1, cx + ring)
+            bottom = max(0, cy - ring)
+            top = min(self.rows - 1, cy + ring)
+            keys = []
+            if ring == 0:
+                keys.append((cx, cy))
+            else:
+                if cy - ring >= 0:
+                    keys.extend((i, cy - ring) for i in range(left, right + 1))
+                if cy + ring < self.rows:
+                    keys.extend((i, cy + ring) for i in range(left, right + 1))
+                y0 = max(0, cy - ring + 1)
+                y1 = min(self.rows - 1, cy + ring - 1)
+                if cx - ring >= 0:
+                    keys.extend((cx - ring, j) for j in range(y0, y1 + 1))
+                if cx + ring < self.columns:
+                    keys.extend((cx + ring, j) for j in range(y0, y1 + 1))
+            for key in keys:
+                for index in self.buckets.get(key, ()):
+                    dx = self.sites[index][0] - x
+                    dy = self.sites[index][1] - y
+                    d = dx * dx + dy * dy
+                    # The optional cap admits candidates by the legacy strict Float
+                    # predicate. Exact ranking applies only after this eligibility test.
+                    if not d < distance_limit:
+                        continue
+                    if not have_owner:
+                        best_d = d
+                        best = index
+                        have_owner = True
+                    elif precedes(index, best, d, best_d):
+                        best_d = d
+                        best = index
+            if left == 0 and right == self.columns - 1 and bottom == 0 and top == self.rows - 1:
+                return best
+            bounds = []
+            if left > 0:
+                bounds.append(max(0.0, x - (self.min_x + left * self.spacing)) ** 2 + dy_bounds * dy_bounds)
+            if right < self.columns - 1:
+                bounds.append(max(0.0, self.min_x + (right + 1) * self.spacing - x) ** 2 + dy_bounds * dy_bounds)
+            if bottom > 0:
+                bounds.append(max(0.0, y - (self.min_y + bottom * self.spacing)) ** 2 + dx_bounds * dx_bounds)
+            if top < self.rows - 1:
+                bounds.append(max(0.0, self.min_y + (top + 1) * self.spacing - y) ** 2 + dx_bounds * dx_bounds)
+            # Strict inequality includes lower-index sites tied in an unvisited bucket.
+            error = 16 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y))
+            tolerance = error * (2 * math.sqrt(best_d) + error) + 16 * self.EPSILON * max(1.0, best_d)
+            if min(bounds) > best_d + tolerance:
+                return best
+            ring += 1
+        return best
+# END SHARED SITE GRID
+
 class SimplexNoise(object):
     GRAD3 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],
              [1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]]
     def __init__(self, seed=0):
-        p = [int(self._sr(seed + i) * 256) for i in range(256)]
+        p = list(range(256))
+        rng = _Mulberry32(seed)
+        rand = rng.next
+        for i in range(255, 0, -1):
+            j = int(rand() * (i + 1))
+            p[i], p[j] = p[j], p[i]
         self.perm = [p[i & 255] for i in range(512)]
     def _sr(self, s):
         x = math.sin(s) * 10000.0; return x - math.floor(x)
@@ -203,13 +489,13 @@ class OpenSimplex2Noise(object):
         gi1 = self.perm[ii+i1+self.perm[jj+j1]] % 24
         gi2 = self.perm[ii+1+self.perm[jj+1]] % 24
         val = 0.0
-        a0 = 2.0/3.0-x0*x0-y0*y0
+        a0 = 0.5-x0*x0-y0*y0
         if a0 > 0: a0 *= a0; val += a0*a0*(self.grad2[gi0][0]*x0+self.grad2[gi0][1]*y0)
-        a1 = 2.0/3.0-x1*x1-y1*y1
+        a1 = 0.5-x1*x1-y1*y1
         if a1 > 0: a1 *= a1; val += a1*a1*(self.grad2[gi1][0]*x1+self.grad2[gi1][1]*y1)
-        a2 = 2.0/3.0-x2*x2-y2*y2
+        a2 = 0.5-x2*x2-y2*y2
         if a2 > 0: a2 *= a2; val += a2*a2*(self.grad2[gi2][0]*x2+self.grad2[gi2][1]*y2)
-        return val*18.0
+        return val*99.20453188556945
 
 
 class RidgedNoise(object):
@@ -220,22 +506,6 @@ class RidgedNoise(object):
 class BillowNoise(object):
     def __init__(self, seed=0): self.base = SimplexNoise(seed)
     def noise(self, x, y): return abs(self.base.noise(x,y))*2.0-1.0
-
-
-class FBMNoise(object):
-    def __init__(self, seed=0): self.base = SimplexNoise(seed)
-    def noise(self, x, y): return self.base.noise(x, y)
-    def fbm(self, x, y, octs, pers, lac):
-        val = 0.0; amp = 1.0; freq = 1.0; mx = 0.0
-        for i in range(octs):
-            val += self.base.noise(x*freq, y*freq)*amp
-            mx += amp; amp *= pers; freq *= lac
-        return val/mx
-
-
-class TurbulenceNoise(object):
-    def __init__(self, seed=0): self.base = SimplexNoise(seed)
-    def noise(self, x, y): return self.base.noise(x, y)
     def fbm(self, x, y, octs, pers, lac):
         val = 0.0; amp = 1.0; freq = 1.0; mx = 0.0
         for i in range(octs):
@@ -290,38 +560,58 @@ class DomainWarpNoise(object):
         return val/mx
 
 
-class VoronoiNoise(object):
-    def __init__(self, seed=0): self.seed = seed
-    def _sr(self, s): x = math.sin(s)*10000.0; return x-math.floor(x)
-    def _hash(self, x, y):
-        return int(math.floor(self._sr(x*374761393.0+y*668265263.0+self.seed)*1000.0))
-    def noise(self, x, y):
-        cx = int(math.floor(x)); cy = int(math.floor(y)); mn = float('inf')
-        for i in range(-1, 2):
-            for j in range(-1, 2):
-                nx = cx+i; ny = cy+j; h = self._hash(nx, ny)
-                px = nx+self._sr(h); py = ny+self._sr(h+1)
-                d = math.hypot(x-px, y-py)
-                if d < mn: mn = d
-        return 1.0-mn*2.0
-
-
-class WorleyNoise(object):
-    def __init__(self, seed=0): self.seed = seed
-    def _sr(self, s): x = math.sin(s)*10000.0; return x-math.floor(x)
-    def _hash(self, x, y):
-        return int(math.floor(self._sr(x*374761393.0+y*668265263.0+self.seed)*1000.0))
-    def noise(self, x, y):
+class _Cellular(object):
+    @staticmethod
+    def avalanche(value):
+        value &= 0xffffffff
+        h = ((value ^ (value >> 16)) * 0x7feb352d) & 0xffffffff
+        h = ((h ^ (h >> 15)) * 0x846ca68b) & 0xffffffff
+        return (h ^ (h >> 16)) & 0xffffffff
+    @staticmethod
+    def hash01(x, y, seed):
+        h = _Cellular.avalanche((int(seed) & 0xffffffff) ^ 0x9e3779b9)
+        h = _Cellular.avalanche(h + int(x) * 0x85ebca6b)
+        h = _Cellular.avalanche(h + (int(x) // 4294967296) * 0x9e3779b1)
+        h = _Cellular.avalanche(h + int(y) * 0xc2b2ae35)
+        h = _Cellular.avalanche(h + (int(y) // 4294967296) * 0x27d4eb2d)
+        return float(h) / 4294967296.0
+    @staticmethod
+    def site(x, y, seed, jitter):
+        seed32 = int(seed) & 0xffffffff
+        return (x + 0.5 + (_Cellular.hash01(x, y, seed32) - 0.5) * jitter,
+                y + 0.5 + (_Cellular.hash01(x, y, (seed32 + 1013) & 0xffffffff) - 0.5) * jitter)
+    @staticmethod
+    def distances(x, y, seed, jitter, metric):
+        if x != x or y != y or abs(x) > 9007199254740987 or abs(y) > 9007199254740987 or jitter != jitter or jitter < 0 or jitter > 1:
+            raise ValueError('Cellular samples require finite coordinates and jitter in [0, 1]')
         cx = int(math.floor(x)); cy = int(math.floor(y))
-        f1 = float('inf'); f2 = float('inf')
-        for i in range(-1, 2):
-            for j in range(-1, 2):
-                nx = cx+i; ny = cy+j; h = self._hash(nx, ny)
-                px = nx+self._sr(h); py = ny+self._sr(h+1)
-                d = math.hypot(x-px, y-py)
-                if d < f1: f2 = f1; f1 = d
-                elif d < f2: f2 = d
-        return min((f2-f1)*1.5, 1.0)*2.0-1.0
+        f1 = float('inf'); f2 = float('inf'); radius = 0
+        while True:
+            for i in range(-radius, radius + 1):
+                for j in range(-radius, radius + 1):
+                    if radius and abs(i) != radius and abs(j) != radius: continue
+                    px, py = _Cellular.site(cx + i, cy + j, seed, jitter)
+                    dx = abs(x - px); dy = abs(y - py)
+                    d = dx + dy if metric == 'manhattan' else max(dx, dy) if metric == 'chebyshev' else math.hypot(dx, dy)
+                    if d < f1: f2 = f1; f1 = d
+                    elif d < f2: f2 = d
+            outside = min(x - (cx - radius), cx + radius + 1 - x,
+                          y - (cy - radius), cy + radius + 1 - y)
+            if outside >= f2: return (f1, f2)
+            radius += 1
+
+
+class VoronoiNoise(object):
+    def __init__(self, seed=0, jitter=1.0, metric='euclidean'):
+        self.seed = seed; self.jitter = jitter; self.metric = metric
+    def noise(self, x, y):
+        return 1.0 - _Cellular.distances(x, y, self.seed, self.jitter, self.metric)[0] * 2.0
+
+
+class WorleyNoise(VoronoiNoise):
+    def noise(self, x, y):
+        f1, f2 = _Cellular.distances(x, y, self.seed, self.jitter, self.metric)
+        return min((f2 - f1) * 1.5, 1.0) * 2.0 - 1.0
 
 
 class GaborNoise(object):
@@ -363,7 +653,7 @@ class WaveletNoise(object):
                 self.tile[j*n+i] = val/total
     def noise(self, x, y):
         n = self.SIZE
-        tx = ((x % n)+n) % n; ty = ((y % n)+n) % n
+        tx = (((x * 8) % n)+n) % n; ty = (((y * 8) % n)+n) % n
         ix = int(math.floor(tx)) & (n-1); iy = int(math.floor(ty)) & (n-1)
         fx = tx-math.floor(tx); fy = ty-math.floor(ty)
         u = fx*fx*(3.0-2.0*fx); v = fy*fy*(3.0-2.0*fy)
@@ -400,6 +690,27 @@ class VoronoiReliefNoise(object):
         if t < 0.0: t = 0.0
         elif t > 1.0: t = 1.0
         return t * t * (3.0 - 2.0 * t)
+    def _junction_blend(self, pair, neighborhood, support):
+        if support == 0.0: return pair
+        return (1.0 - support) * pair + support * neighborhood
+    def _junction_fields(self, candidates, nearest, *fields):
+        if nearest != nearest or nearest < 0 or nearest == float('inf'):
+            raise ValueError('Junction nearest distance must be finite and nonnegative')
+        weight_sum = 0.0; sums = [0.0 for field in fields]
+        for candidate, distance in candidates:
+            ratio = distance / max(nearest, 1e-9)
+            weight = (1.0 - self._smoothstep(2.0 / 0.98 - 1.0, 2.08, ratio)) ** 2
+            if weight == 0.0:
+                continue
+            weight_sum += weight
+            for i in range(len(fields)):
+                sums[i] += weight * (fields[i](candidate) if callable(fields[i]) else fields[i][candidate])
+        if not weight_sum > 0.0 or any(v != v or abs(v) == float('inf') for v in sums):
+            raise ValueError('Junction support must have positive finite weights and fields')
+        return tuple(value / weight_sum for value in sums)
+    def _crown_weight(self, width, distance, minimum_span):
+        span = max(width, minimum_span)
+        return self._smoothstep(0.0, minimum_span, width) * (1.0 - self._smoothstep(0.0, span, distance))
     def _edge_hash01(self, a, b, seed):
         # v21 per-EDGE hash. ORDERED (a, b) gives each SIDE of a shared ridge its own
         # value (wall asymmetry); pass (min, max) for a value both sides agree on.
@@ -502,6 +813,7 @@ class VoronoiReliefNoise(object):
             available[i], available[chosen] = available[chosen], available[i]
         return sorted(list(retained) + available[:count])
     def _gen_sites(self, p, density_gen, exclusion_foci, exclusion_r, suppress_gen):
+        self._check_site_work(0, 0.0, p['cell_size'], 0, 0, p['mesh_x'], p['mesh_y'])
         # v16: sites live on the unwarped jittered grid and are NEVER displaced — cell flow
         # comes entirely from warping the query points (see _make_warp). Density is modulated
         # by the attractor mask and a low-frequency noise field (giant-vs-small patches).
@@ -519,6 +831,7 @@ class VoronoiReliefNoise(object):
         suppress_freq_sites = 0.16 / max(0.2, p['cell_size'])
         killed_reserve = []
         sites = []
+        separation = _SiteGrid(sites, 0.35 * spacing, (0.0, 0.0, p['mesh_x'], p['mesh_y']))
         # Hard caps prevent O(rows*cols*sites) blowup from crafted params or unwired density attractors.
         for j in range(ny):
             for i in range(nx):
@@ -553,15 +866,7 @@ class VoronoiReliefNoise(object):
                     py = max(0.0, min(p['mesh_y'], cy + jy))
                     # v21.1 minimum separation: jittered reps can land two sites arbitrarily
                     # close, producing sliver cells narrower than any cuttable feature.
-                    min_sep2 = (0.35 * spacing) * (0.35 * spacing)
-                    too_close = False
-                    for sq in sites:
-                        ddx = sq[0] - px
-                        ddy = sq[1] - py
-                        if ddx * ddx + ddy * ddy < min_sep2:
-                            too_close = True
-                            break
-                    if too_close:
+                    if separation.has_within(px, py, 0.35 * spacing):
                         continue
                     # v16.2: polar lattices own the focal zones — Cartesian sites inside
                     # an exclusion disc would shred the petal structure.
@@ -576,6 +881,7 @@ class VoronoiReliefNoise(object):
                         if excluded:
                             continue
                     sites.append([px, py, 0.0])
+                    separation.add(len(sites) - 1)
         # Minimum-site floor: deletion is independent per candidate, so a small grid
         # inside a strong suppression field can wipe out EVERY site — restore deleted
         # cell centers (deterministic order) so the panel degrades to giant merged
@@ -716,6 +1022,7 @@ class VoronoiReliefNoise(object):
         f1 = float('inf'); f2 = float('inf'); f3 = float('inf'); f4 = float('inf')
         idx = 0; idx2 = -1; idx3 = -1; idx4 = -1
         isotropic = (aniso_scale <= 1.0001)
+        precedes = _SiteGrid.ordering(sites, x, y, cosA, sinA, aniso_scale)
         for i in range(len(sites)):
             dx = x - sites[i][0]; dy = y - sites[i][1]
             if isotropic:
@@ -724,10 +1031,10 @@ class VoronoiReliefNoise(object):
                 xr = dx * cosA + dy * sinA
                 yr = -dx * sinA + dy * cosA
                 d = math.sqrt((xr * aniso_scale) ** 2 + yr * yr)
-            if d < f1: f4 = f3; idx4 = idx3; f3 = f2; idx3 = idx2; f2 = f1; idx2 = idx; f1 = d; idx = i
-            elif d < f2: f4 = f3; idx4 = idx3; f3 = f2; idx3 = idx2; f2 = d; idx2 = i
-            elif d < f3: f4 = f3; idx4 = idx3; f3 = d; idx3 = i
-            elif d < f4: f4 = d; idx4 = i
+            if precedes(i, idx, d, f1): f4 = f3; idx4 = idx3; f3 = f2; idx3 = idx2; f2 = f1; idx2 = idx; f1 = d; idx = i
+            elif precedes(i, idx2, d, f2): f4 = f3; idx4 = idx3; f3 = f2; idx3 = idx2; f2 = d; idx2 = i
+            elif precedes(i, idx3, d, f3): f4 = f3; idx4 = idx3; f3 = d; idx3 = i
+            elif precedes(i, idx4, d, f4): f4 = d; idx4 = i
         if f2 == float('inf'): idx2 = -1
         if f3 == float('inf'): idx3 = -1
         if f4 == float('inf'): idx4 = -1
@@ -744,21 +1051,21 @@ class VoronoiReliefNoise(object):
         # samples. Samples are warped through W so relaxation happens in the same space the
         # distance queries use.
         n = len(sites)
+        if n > self.SITE_COUNT_MAX or samples < 0 or samples > n * 64:
+            raise ValueError('Relief Lloyd sampling exceeds supported work budget')
+        lookup = _SiteGrid.from_sites(sites)
         sumX = [0.0] * n; sumY = [0.0] * n; counts = [0] * n
         for s in range(samples):
             x = self._halton(s + 1, 2) * p['mesh_x']
             y = self._halton(s + 1, 3) * p['mesh_y']
             if warp_fn is not None:
                 x, y = warp_fn(x, y)
-            best_idx = 0; best_d = float('inf')
-            for i in range(n):
-                dx = sites[i][0] - x; dy = sites[i][1] - y
-                d = dx * dx + dy * dy
-                if d < best_d:
-                    best_d = d; best_idx = i
+            best_idx = lookup.nearest(x, y)
             sumX[best_idx] += x; sumY[best_idx] += y; counts[best_idx] += 1
+        # Ownership queries use the occupied bounds. A separate movement index covers
+        # the board so centroids can leave the initial population's bounding box.
+        separation = _SiteGrid(sites, 0.3, (0.0, 0.0, p['mesh_x'], p['mesh_y']))
         move_limit = min(n, max(0, pinned_from))
-        min_sep2 = 0.3 * 0.3
         for i in range(move_limit):
             if pinned is not None and pinned[i]: continue
             if counts[i] > 0:
@@ -769,18 +1076,8 @@ class VoronoiReliefNoise(object):
                 ny = max(0.0, min(p['mesh_y'], sumY[i] / counts[i]))
                 # Relaxation must not defeat the minimum separation — reject moves that
                 # would land within the feature floor of any other site.
-                ok = True
-                for q in range(n):
-                    if q == i:
-                        continue
-                    ddx = sites[q][0] - nx
-                    ddy = sites[q][1] - ny
-                    if ddx * ddx + ddy * ddy < min_sep2:
-                        ok = False
-                        break
-                if ok:
-                    sites[i][0] = nx
-                    sites[i][1] = ny
+                if not separation.has_within(nx, ny, 0.3, i):
+                    separation.move(i, nx, ny)
     def _copy_frozen_sites(self, frozen, p):
         if any(v != v or abs(v) == float('inf') or v <= 0 for v in [p['mesh_x'], p['mesh_y']]):
             raise ValueError('Invalid relief board')
@@ -935,35 +1232,19 @@ class VoronoiReliefNoise(object):
                     wx_arr[idx0] = qx; wy_arr[idx0] = qy
                 else:
                     wx_arr[idx0] = x; wy_arr[idx0] = y
-        # Exact boundary distance (v18.1). (F2−F1)/2 is exact only on the two-site axis —
-        # the true distance to the shared Voronoi boundary is the bisector distance
-        # (Fk² − F1²)/(2·|sk − s1|), minimized over the two nearest competitors. Its level
-        # sets are TRUE inset polygons of the cell. Measured in the same (an)isotropic
-        # metric as the F-distances; capped at the panel diagonal so degenerate one-site
-        # panels stay finite.
+        # Competitor ranks seed a bound, never the final bisector support.
         db_cap = p['mesh_x'] + p['mesh_y']
-        def site_dist(a, b):
-            dx = sites[a][0] - sites[b][0]; dy = sites[a][1] - sites[b][1]
-            if aniso_scale <= 1.0001:
-                return math.sqrt(dx * dx + dy * dy)
-            xr = dx * cosA + dy * sinA
-            yr = -dx * sinA + dy * cosA
-            return math.sqrt((xr * aniso_scale) ** 2 + yr * yr)
-        # Minimized over the THREE nearest competitors: Fk ordering does not strictly
-        # order bisector distances (the |sk - s1| denominator varies); the third covers
-        # cell-corner regions and 4-degree vertices.
-        def boundary_dist(f1, f2, f3, f4, owner, i2, i3, i4):
-            db = db_cap
-            if i2 >= 0 and f2 != float('inf'):
-                d = (f2 * f2 - f1 * f1) / (2.0 * max(1e-9, site_dist(owner, i2)))
-                if d < db: db = d
-            if i3 >= 0 and f3 != float('inf'):
-                d = (f3 * f3 - f1 * f1) / (2.0 * max(1e-9, site_dist(owner, i3)))
-                if d < db: db = d
-            if i4 >= 0 and f4 != float('inf'):
-                d = (f4 * f4 - f1 * f1) / (2.0 * max(1e-9, site_dist(owner, i4)))
-                if d < db: db = d
-            return db
+        junction_grid = _SiteGrid.from_sites(sites)
+        def boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4, x, y):
+            bound = db_cap
+            for distance, index in [(f2, i2), (f3, i3), (f4, i4)]:
+                if index >= 0 and distance != float('inf'):
+                    bound = min(bound, junction_grid.bisector_distance(x, y, owner, index, cosA, sinA, aniso_scale))
+            roundoff = 64 * _SiteGrid.EPSILON * max(1.0, abs(x), abs(y), f1, db_cap) * aniso_scale
+            return min(db_cap, bound + roundoff)
+        def boundary_dist(f1, f2, f3, f4, owner, i2, i3, i4, x, y):
+            return junction_grid.boundary_distance(x, y, owner, f1,
+                boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4, x, y), cosA, sinA, aniso_scale)
         # Pass 1: accumulate mean F1 per site to derive per-cell radius (in the warped
         # metric — the same one Pass 2 normalizes with).
         # v18: per-cell INRADIUS = max distance-to-shared-boundary observed in the cell —
@@ -975,7 +1256,7 @@ class VoronoiReliefNoise(object):
         for idx0 in range(rows * cols):
             f1, f2, f3, f4, idx, idx2, idx3, idx4 = self._nearest_three(sites, wx_arr[idx0], wy_arr[idx0], cosA, sinA, aniso_scale)
             radius_sum[idx] += f1; radius_n[idx] += 1
-            db = boundary_dist(f1, f2, f3, f4, idx, idx2, idx3, idx4)
+            db = boundary_dist(f1, f2, f3, f4, idx, idx2, idx3, idx4, wx_arr[idx0], wy_arr[idx0])
             if db > inradius[idx]: inradius[idx] = db
         for k in range(n_sites):
             sites[k][2] = (radius_sum[k] / radius_n[k]) * 2.0 if radius_n[k] > 0 else p['cell_size']
@@ -1032,6 +1313,9 @@ class VoronoiReliefNoise(object):
         pillow_amt = max(0.0, min(1.0, p.get('pillow', 0.0)))
         pillow_coverage = max(0.0, min(1.0, p.get('pillow_coverage', 0.6)))
         inv2s2_radial = 1.0 / (2.0 * sigma_radial * sigma_radial)
+        geometry_radius = [max(0.01, radius) for radius in inradius]
+        seam_scale = [1.0 + (self._cell_hash01(ids[k], seed + 29) - 0.5) * 0.8 * depth_variation for k in range(n_sites)]
+        shared_strength = [self._cell_hash01(ids[k], seed + 53) for k in range(n_sites)]
         out = [0.0] * (cols * rows)
         # v23 membrane-cushion buffers: the crown SHAPE comes from a per-cell membrane
         # solve after this pass (Poisson, u=0 clamped at the gutter ring, composed
@@ -1067,48 +1351,19 @@ class VoronoiReliefNoise(object):
                 # measured inradius, so the wall spans the FULL territory from the shared
                 # boundary to the inset floor: every interior point is crest, wall, or
                 # floor — no neutral gaps. q = d_b/w: 0 at the boundary, 1 at the floor edge.
-                # Per-competitor bisector distances (also feed the exact boundary distance).
-                db2 = ((f2 * f2 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx2)))) if (idx2 >= 0 and f2 != float('inf')) else db_cap
-                db3 = ((f3 * f3 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx3)))) if (idx3 >= 0 and f3 != float('inf')) else db_cap
-                db4 = ((f4 * f4 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx4)))) if (idx4 >= 0 and f4 != float('inf')) else db_cap
-                db = min(db2, db3, db4)
-                inr = max(0.01, inradius[idx])
-                # Scale-free junction proximity: (F3-F1)/(F3+F1) -> 0 at three-way corners.
-                # With fewer than three sites there is no junction anywhere — jn stays 0.
-                if f3 == float('inf'):
-                    jn = 0.0
-                else:
-                    jn = 1.0 - min(1.0, (f3 - f1) / max(1e-9, f3 + f1))
+                radius = 2.08 * max(f1, 1e-9)
+                db, candidates = junction_grid.boundary_neighborhood(qx, qy, idx, f1,
+                    boundary_seed(f1, f2, f3, f4, idx, idx2, idx3, idx4, qx, qy), cosA, sinA, aniso_scale, radius)
+                jn = 1.0 - min(1.0, (f3 - f1) / max(1e-9, f3 + f1)) if f3 != float('inf') else 0.0
                 jn_s = self._smoothstep(0.65, 0.98, jn)
-                # v21 PER-EDGE FIELDS, blended between the two nearest edges by relative
-                # bisector distance (edge identity switches at corner rays — unblended
-                # values would jump there and render cliffs along every cell corner).
-                nb2 = idx2 if idx2 >= 0 else idx
-                nb3 = idx3 if idx3 >= 0 else nb2
-                e2_side = self._edge_hash01(ids[idx], ids[nb2], seed + 59)
-                e2_shared = self._edge_hash01(min(ids[idx], ids[nb2]), max(ids[idx], ids[nb2]), seed + 53)
-                e3_side = self._edge_hash01(ids[idx], ids[nb3], seed + 59)
-                e3_shared = self._edge_hash01(min(ids[idx], ids[nb3]), max(ids[idx], ids[nb3]), seed + 53)
-                # Symmetric interpolation: bisector distances need not preserve the F2/F3
-                # ordering, so the signed ratio must map both ways.
-                edge_ratio = (db3 - db2) / max(1e-9, db3 + db2)
-                if edge_ratio >= 0.0:
-                    edge_mix = 0.5 + 0.5 * self._smoothstep(0.0, 0.3, edge_ratio)
-                else:
-                    edge_mix = 0.5 - 0.5 * self._smoothstep(0.0, 0.3, -edge_ratio)
-                edge_side = edge_mix * e2_side + (1.0 - edge_mix) * e3_side
-                edge_shared = edge_mix * e2_shared + (1.0 - edge_mix) * e3_shared
-                # Dissolution fades near junction corners (pairwise blend is ill-conditioned
-                # there; physically, references dissolve boundaries MID-EDGE, nodes survive).
+                static_mul_blended, slope_blended, inr, seam, edge_shared, local_side = self._junction_fields(
+                    candidates, f1, static_mul, slope_mul, geometry_radius, seam_scale, shared_strength,
+                    lambda index: self._edge_hash01(ids[idx], ids[index], seed + 59))
+                owner_fade = min(1.0, db / max(1e-6, 0.35 * inr))
+                edge_side = edge_shared + owner_fade * (local_side - edge_shared)
+                wall_field_noise = wall_noise_gen.noise(x * wall_noise_freq, y * wall_noise_freq) if wall_noise_gen is not None else 0.0
                 dissolve = ((1.0 - self._smoothstep(0.06, 0.3, edge_shared)) * self.EDGE_DISSOLVE_MAX
                             * (1.0 - self._smoothstep(0.45, 0.75, jn)))
-                # v21.1 blended static depth multiplier + boundary-fading tilt weight.
-                owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * inr))
-                nb_mul = edge_mix * static_mul[nb2] + (1.0 - edge_mix) * static_mul[nb3]
-                static_mul_blended = owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul
-                nb_slope = edge_mix * slope_mul[nb2] + (1.0 - edge_mix) * slope_mul[nb3]
-                slope_blended = owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope
-                owner_fade = max(0.0, 2.0 * owner_mix - 1.0)
                 # Ridge crest band: a physical plateau on the shared boundary. The plateau
                 # width SWINGS along each edge with the wall-noise field (chunky-to-thin
                 # ridges) and widens toward junctions.
@@ -1116,11 +1371,9 @@ class VoronoiReliefNoise(object):
                 # Wall extent = seamDepth fraction of the remaining inradius, varied per cell
                 # (asymmetric neighbors), along each edge (noise), and at junctions (widening).
                 wall_scale = 0.7 + 0.7 * edge_side
-                if depth_variation > 0.0:
-                    h_seam = self._cell_hash01(ids[idx], seed + 29)
-                    wall_scale *= 1.0 + (h_seam - 0.5) * 0.8 * depth_variation
+                wall_scale *= seam
                 if wall_noise_gen is not None:
-                    wn = wall_noise_gen.noise(x * wall_noise_freq, y * wall_noise_freq)
+                    wn = wall_field_noise
                     wall_scale *= max(0.3, 1.0 + 0.6 * wn + 1.1 * jn_s)
                     # Junction DELTAS use a wider gate than the lift term: the plateau
                     # flares well before the corner into bold triangular Y-masses.
@@ -1240,8 +1493,8 @@ class VoronoiReliefNoise(object):
                     h += junction_lift * self.JUNCTION_LIFT_GAIN * jn_s * (1.0 - bowl_h) * cw * slope_blended
                 # v20 ridge crown: rounded bead over the crest band — dome peaking on the
                 # shared boundary. Melted zones keep ghost creases (0.35 floor).
-                if wall_frac > 0.0 and crest_w > 1e-6 and db < max(crest_w, self.CROWN_MIN_PHYS):
-                    crown = 1.0 - self._smoothstep(0.0, max(crest_w, self.CROWN_MIN_PHYS), db)
+                if wall_frac > 0.0:
+                    crown = self._crown_weight(crest_w, db, self.CROWN_MIN_PHYS)
                     crown_mul = (0.35 + 0.65 * cell_depth_mul) * (0.35 + 0.9 * edge_shared) * (1.0 - dissolve)
                     h -= polarity * self.RIDGE_CROWN_GAIN * crown * cw * crown_mul * slope_blended
                 # v21 stock-plane soft cap (pockets only): broad crests flatten into
@@ -1318,19 +1571,19 @@ _NOISE_MAP = {
     'opensimplex2': lambda s, cfg: OpenSimplex2Noise(s),
     'ridged':       lambda s, cfg: RidgedNoise(s),
     'billow':       lambda s, cfg: BillowNoise(s),
-    'fbm':          lambda s, cfg: FBMNoise(s),
-    'turbulence':   lambda s, cfg: TurbulenceNoise(s),
     'hybrid':       lambda s, cfg: HybridMultifractal(s),
     'hetero':       lambda s, cfg: HeteroTerrain(s),
     'domainwarp':   lambda s, cfg: DomainWarpNoise(s),
-    'voronoi':      lambda s, cfg: VoronoiNoise(s),
-    'worley':       lambda s, cfg: WorleyNoise(s),
+    'voronoi':      lambda s, cfg: VoronoiNoise(s, cfg['jitter'], cfg['metric']),
+    'worley':       lambda s, cfg: WorleyNoise(s, cfg['jitter'], cfg['metric']),
     'gabor':        lambda s, cfg: GaborNoise(s, cfg.get('angle', 45.0), cfg.get('bw', 1.5)),
     'wavelet':      lambda s, cfg: WaveletNoise(s),
     'voronoi-relief': lambda s, cfg: VoronoiReliefNoise(s),
 }
 
-cfg = {'angle': gabor_angle, 'bw': gabor_bw}
+cell_jitter = float(globals().get('cell_jitter') if globals().get('cell_jitter') is not None else 1.0)
+cell_metric = globals().get('cell_metric') or 'euclidean'
+cfg = {'angle': gabor_angle, 'bw': gabor_bw, 'jitter': cell_jitter, 'metric': cell_metric}
 gen = _NOISE_MAP.get(str(noise_type), _NOISE_MAP['simplex'])(seed, cfg)
 has_fbm = hasattr(gen, 'fbm')
 is_relief = isinstance(gen, VoronoiReliefNoise)

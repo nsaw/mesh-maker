@@ -53,6 +53,7 @@ meshcraft/
 │   │   ├── generators.ts      # 14+ noise classes + createNoiseGen() factory
 │   │   ├── relief-sites.ts    # Lossless stable IDs, pin flags and detached site edits
 │   │   ├── site-grid.ts       # Exact bucket lookup and incremental minimum separation
+│   │   ├── metric-order.ts    # Guarded nearest-rank comparison and exact dyadic tie resolution
 │   │   ├── voronoi-relief.ts  # Voronoi Relief sampler (cellular relief, attractors, starburst)
 │   │   └── presets.ts         # CNC_PRESETS, PROFILES
 │   ├── mesh.ts                # generateMesh (noise / depthmap / drape dispatch), debouncedGenerate

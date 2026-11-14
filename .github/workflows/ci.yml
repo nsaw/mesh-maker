@@ -32,6 +32,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:cli
       - run: npm run test:relief
+      - run: npm run test:generators
+      - run: npm run test:generator-migration
+      - run: npm run test:cellular-hash-mutant
       - run: npm run test:noise-worker
       - run: npm run test:fit-frame
       - run: npm run test:render-geometry
@@ -43,8 +46,13 @@ jobs:
       - run: npm run test:cell-graph-worker
       - run: npm run test:relief-project
       - run: npm run test:relief-link
+      - run: npm run test:relief-near-ties
+      - run: npm run test:relief-near-ties-mutants
+      - run: npm run test:native-distance-consumers
+      - run: npm run test:relief-junction-mutants
       - run: npm run test:presets:geometry
       - run: npm run test:gh-parity
+      - run: npm run test:gh-site-grid
       - run: npm run test:depthmap
       - run: npm run test:drape
       - run: npm run test:drape-parity
@@ -61,6 +69,7 @@ jobs:
       - run: npm run test:relief-link-browser
       - run: npm run test:relief-editor-browser
       - run: npm run test:relief-editor-navigation
+      - run: npm run test:generator-controls
 
   preset_export_list:
     name: Preset export matrix

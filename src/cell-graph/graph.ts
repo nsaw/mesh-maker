@@ -1,3 +1,4 @@
+import { validateCellGraphQuery } from './query';
 import { inflateI, interval, subI } from './interval';
 import { buildWarpCellGraph } from './warp-graph';
 import type { ReliefSourceSnapshot } from '../types';
@@ -270,29 +271,8 @@ export function buildCellGraph(request: CellGraphRequest): CellGraphResult {
     const budget = new CellGraphWork(request);
     budget.step();
     const source = copyReliefSource(request.source);
-    if (source.query.implementation !== 'meshcraft-relief-query/1')
-      throw new Error('Unsupported cell graph query implementation');
+    validateCellGraphQuery(source.query);
     validateReliefSites(source.sites, source.query.meshX, source.query.meshY);
-    const { cosA, sinA, scale } = source.query.metric;
-    if (
-      !Number.isInteger(source.query.seed) ||
-      source.query.seed < 0 ||
-      source.query.seed > 0xffffffff ||
-      source.query.warp.seed !== source.query.seed + 30 ||
-      !Number.isFinite(source.query.warp.amplitude) ||
-      source.query.warp.amplitude < 0 ||
-      !Number.isFinite(source.query.warp.frequency) ||
-      source.query.warp.frequency < 0.02
-    )
-      throw new Error('Invalid cell graph producer query metadata');
-    if (scale <= 1.0001 && (scale !== 1 || cosA !== 1 || sinA !== 0))
-      throw new Error('Noncanonical producer isotropic metric');
-    if (
-      ![cosA, sinA, scale].every(Number.isFinite) ||
-      scale < 1 ||
-      Math.abs(cosA * cosA + sinA * sinA - 1) > 1e-12
-    )
-      throw new Error('Invalid cell graph effective metric');
     const graph =
       source.query.warp.amplitude === 0 || source.sites.ids.length < 2
         ? buildStraightCellGraph(source, request.revision, budget)

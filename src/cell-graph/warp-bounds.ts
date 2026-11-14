@@ -1,3 +1,4 @@
+import { validateCellGraphQuery } from './query';
 import { SimplexNoiseGen } from '../noise/generators';
 import type { ReliefQueryDescription } from '../types';
 import type { GraphBudget } from './exact-diagram';
@@ -165,6 +166,7 @@ export function simplexEvaluationResidue(maxInput: number): number {
 }
 
 export function certifyWarp(query: ReliefQueryDescription, budget: GraphBudget): WarpCertificate {
+  validateCellGraphQuery(query);
   const { amplitude: A, frequency: f, seed } = query.warp;
   if (
     !Number.isFinite(A) ||
@@ -179,7 +181,7 @@ export function certifyWarp(query: ReliefQueryDescription, budget: GraphBudget):
   const gen = new SimplexNoiseGen(seed),
     kernel = gen.describeKernel();
   if (
-    kernel.implementation !== 'meshcraft-simplex2-sine-table-v1' ||
+    kernel.implementation !== 'meshcraft-simplex2-fisher-yates-mulberry32-v1' ||
     kernel.perm.length !== 512 ||
     kernel.grad2.length !== 12
   )
