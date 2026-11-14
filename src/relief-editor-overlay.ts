@@ -60,6 +60,11 @@ export function drawCellOverlay(): void {
     ctx.fillStyle = text; ctx.fillText(handle.label, p.x + 12, p.y - 10);
   }
 }
+function addCell(x: number, y: number): void {
+  const before = new Set(reliefEditor.current!.sites.ids);
+  reliefEditor.edit({kind: 'add', x, y});
+  selectCell(reliefEditor.current!.sites.ids.find(id => !before.has(id)) ?? null);
+}
 function report(error: unknown): void { showToast(error instanceof Error ? error.message : String(error), 6000); }
 export function setupCellOverlay(): void {
   if (installed) return; installed = true;
@@ -95,7 +100,7 @@ export function setupCellOverlay(): void {
     }
     try {
       if (cellTool === 'add') {
-        const q = world(event); reliefEditor.beginGesture(); drag = {id: event.pointerId}; reliefEditor.edit({kind: 'add', ...q}); selectCell(reliefEditor.current!.sites.ids.at(-1)!); return;
+        const q = world(event); reliefEditor.beginGesture(); drag = {id: event.pointerId}; addCell(q.x, q.y); return;
       }
       const handle = handles().find(handle => { const q = planToScreen(handle.x, handle.y); return Math.hypot(q.x - p.x, q.y - p.y) <= (event.pointerType === 'touch' ? 22 : 14); });
       if (cellTool === 'move' && handle) { reliefEditor.beginGesture(); drag = {id: event.pointerId, handle}; return; }
@@ -135,7 +140,7 @@ export function setupCellOverlay(): void {
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : index < 0 ? event.key === 'PageUp' ? count - 1 : 0 : (index + (event.key === 'PageUp' ? -1 : 1) + count) % count;
         event.preventDefault(); selectCell(project.sites.ids[next]); return;
       }
-      if (event.key === 'Enter' && cellTool === 'add') { event.preventDefault(); reliefEditor.edit({kind: 'add', x: project.params.meshX / 2, y: project.params.meshY / 2}); selectCell(reliefEditor.current!.sites.ids.at(-1)!); return; }
+      if (event.key === 'Enter' && cellTool === 'add') { event.preventDefault(); addCell(project.params.meshX / 2, project.params.meshY / 2); return; }
       const index = selectedCell === null ? -1 : project.sites.ids.indexOf(selectedCell);
       if (index < 0) return;
       if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); reliefEditor.edit({kind: 'erase', id: selectedCell!}); selectCell(null); return; }
