@@ -277,22 +277,33 @@ function makeWarpFn(
   ];
 }
 
-/** Refuse excessive direct-call work before either site generator allocates candidates.
- * The shortest ring gap is 0.8 pitch; every ring's radius and sector count are bounded
- * conservatively, including non-rings' growing gaps. Supported UI panels fit below this
- * budget. Refusal is explicit so no hidden early stop biases the focal distribution. */
-function checkPolarWork(fociCount: number, zoneR: number, cellSize: number,
+/** Bound both candidate loops before grid sizing or allocation, even without foci.
+ * Cartesian cells attempt at most LOCAL_DENSITY_MAX sites each. The polar estimate
+ * bounds every ring by its shortest gap and largest possible sector count. Required
+ * nuclei add at most three attempts. Refuse explicitly rather than biasing the cap. */
+function checkSiteWork(fociCount: number, zoneR: number, cellSize: number,
   radialStrength: number, radialGrow: number, meshX: number, meshY: number): void {
-  const pitch = Math.max(0.3, cellSize * POLAR_TANGENTIAL_PITCH_CELLS
-    * (1 + 0.5 * Math.max(0, Math.min(2, radialGrow > 1 ? 1 : radialGrow))));
-  const rings = Math.ceil(zoneR / (pitch * 0.8)) + 1;
-  const maxGap = pitch * (1 + radialStrength) * (1 + 0.1 * rings);
-  const sectors = Math.max(4, Math.ceil(2 * Math.PI * (zoneR + maxGap * 0.5) / pitch));
-  const work = fociCount * rings * sectors;
-  if (![zoneR, cellSize, meshX, meshY, work].every(Number.isFinite)
-    || meshX <= 0 || meshY <= 0 || work > 5_000_000) {
-    throw new RangeError('Polar site enumeration exceeds supported work budget');
+  const refuse = (): never => { throw new RangeError('Relief site enumeration exceeds supported work budget'); };
+  if (![zoneR, cellSize, meshX, meshY].every(Number.isFinite)
+    || meshX <= 0 || meshY <= 0 || cellSize <= 0) refuse();
+  const budget = 5_000_000;
+  const spacing = Math.max(0.2, cellSize);
+  const xCells = meshX / spacing, yCells = meshY / spacing;
+  if (![xCells, yCells].every(Number.isFinite) || xCells > budget || yCells > budget) refuse();
+  let work = Math.max(2, Math.ceil(xCells) + 1) * Math.max(2, Math.ceil(yCells) + 1) * LOCAL_DENSITY_MAX;
+  if (!Number.isFinite(work) || work > budget) refuse();
+  if (fociCount > 0) {
+    const pitch = Math.max(0.3, cellSize * POLAR_TANGENTIAL_PITCH_CELLS
+      * (1 + 0.5 * Math.max(0, Math.min(2, radialGrow > 1 ? 1 : radialGrow))));
+    const ringBound = zoneR / (pitch * 0.8);
+    if (!Number.isFinite(ringBound) || ringBound > budget) refuse();
+    const rings = Math.ceil(ringBound) + 1;
+    const maxGap = pitch * (1 + radialStrength) * (1 + 0.1 * rings);
+    const sectorBound = 2 * Math.PI * (zoneR + maxGap * 0.5) / pitch;
+    if (!Number.isFinite(sectorBound) || sectorBound > budget) refuse();
+    work += fociCount * (1 + rings * Math.max(4, Math.ceil(sectorBound)));
   }
+  if (!Number.isFinite(work) || work > budget) refuse();
 }
 
 /** Starburst polar site lattices (v16.2). Around each focus: a nucleus site plus jittered
@@ -741,7 +752,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const suppressGen = Number.isFinite(p.depthVariation) && p.depthVariation > 0
       ? new SimplexNoiseGen(seed + WAVE_GEN_SEED_OFFSET + 103)
       : null;
-    if (starburstActive) checkPolarWork(fociPhys.length, zoneR, p.cellSize,
+    checkSiteWork(fociPhys.length, zoneR, p.cellSize,
       radialStrength, radialGrow, p.meshX, p.meshY);
     let sites = generateSites(
       p, rand, densityNoiseGen,

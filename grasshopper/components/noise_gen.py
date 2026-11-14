@@ -616,25 +616,36 @@ class VoronoiReliefNoise(object):
             qy = y + flow_gen.noise(x * flow_freq + 31.7, y * flow_freq + 17.3) * flow_amp
             return qx, qy
         return warp
-    def _check_polar_work(self, foci_count, zone_r, cell_size, radial_strength, radial_grow, mesh_x, mesh_y):
-        # Conservative sector-attempt bound; reject before Cartesian candidate allocation.
-        pitch = max(0.3, cell_size * self.POLAR_TANGENTIAL_PITCH_CELLS
-                    * (1.0 + 0.5 * max(0.0, min(2.0, 1.0 if radial_grow > 1.0 else radial_grow))))
+    def _check_site_work(self, foci_count, zone_r, cell_size, radial_strength, radial_grow, mesh_x, mesh_y):
+        # Shared candidate-loop budget, before ceil/int sizing or either allocation path.
+        def refuse():
+            raise ValueError('Relief site enumeration exceeds supported work budget')
         values = [zone_r, cell_size, mesh_x, mesh_y]
-        if any(v != v or abs(v) == float('inf') for v in values) or mesh_x <= 0.0 or mesh_y <= 0.0:
-            raise ValueError('Polar site enumeration exceeds supported work budget')
-        rings_float = zone_r / (pitch * 0.8)
-        if rings_float != rings_float or rings_float == float('inf') or rings_float > 5000000.0:
-            raise ValueError('Polar site enumeration exceeds supported work budget')
-        rings = math.ceil(rings_float) + 1.0
-        max_gap = pitch * (1.0 + radial_strength) * (1.0 + 0.1 * rings)
-        sector_bound = 2.0 * math.pi * (zone_r + max_gap * 0.5) / pitch
-        if sector_bound != sector_bound or sector_bound == float('inf'):
-            raise ValueError('Polar site enumeration exceeds supported work budget')
-        sectors = max(4, math.ceil(sector_bound))
-        work = foci_count * rings * sectors
-        if work != work or work == float('inf') or work > 5000000.0:
-            raise ValueError('Polar site enumeration exceeds supported work budget')
+        if any(v != v or abs(v) == float('inf') for v in values) or mesh_x <= 0.0 or mesh_y <= 0.0 or cell_size <= 0.0:
+            refuse()
+        budget = 5000000.0
+        spacing = max(0.2, cell_size)
+        x_cells = mesh_x / spacing
+        y_cells = mesh_y / spacing
+        if any(v != v or abs(v) == float('inf') or v > budget for v in [x_cells, y_cells]):
+            refuse()
+        work = max(2, math.ceil(x_cells) + 1.0) * max(2, math.ceil(y_cells) + 1.0) * self.LOCAL_DENSITY_MAX
+        if work != work or work == float('inf') or work > budget:
+            refuse()
+        if foci_count > 0:
+            pitch = max(0.3, cell_size * self.POLAR_TANGENTIAL_PITCH_CELLS
+                        * (1.0 + 0.5 * max(0.0, min(2.0, 1.0 if radial_grow > 1.0 else radial_grow))))
+            ring_bound = zone_r / (pitch * 0.8)
+            if ring_bound != ring_bound or ring_bound == float('inf') or ring_bound > budget:
+                refuse()
+            rings = math.ceil(ring_bound) + 1.0
+            max_gap = pitch * (1.0 + radial_strength) * (1.0 + 0.1 * rings)
+            sector_bound = 2.0 * math.pi * (zone_r + max_gap * 0.5) / pitch
+            if sector_bound != sector_bound or sector_bound == float('inf') or sector_bound > budget:
+                refuse()
+            work += foci_count * (1.0 + rings * max(4, math.ceil(sector_bound)))
+        if work != work or work == float('inf') or work > budget:
+            refuse()
     def _gen_polar_sites(self, foci_phys, zone_r, cell_size, radial_strength, radial_grow, jitter_amt, mode, mesh_x, mesh_y, sites):
         # Starburst polar site lattices (v16.2). Around each focus: a nucleus site plus
         # jittered concentric rings whose RADIAL gap is (1 + radialStrength) x the
@@ -821,9 +832,8 @@ class VoronoiReliefNoise(object):
         # field at the site position — neighboring cells lean and inflate together.
         panel_field_gen = SimplexNoise(seed + 17 + 61)
         PANEL_FIELD_FREQ = 0.045
-        if starburst_active:
-            self._check_polar_work(len(foci_phys), zone_r, p['cell_size'], radial_strength,
-                                   radial_grow, p['mesh_x'], p['mesh_y'])
+        self._check_site_work(len(foci_phys), zone_r, p['cell_size'], radial_strength,
+                              radial_grow, p['mesh_x'], p['mesh_y'])
         sites = self._gen_sites(p, density_noise_gen,
                                 foci_phys if starburst_active else [],
                                 zone_r * self.POLAR_EXCLUSION_FRACTION if starburst_active else 0.0,

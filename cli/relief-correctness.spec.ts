@@ -1,5 +1,6 @@
 /** Physical relief contracts: site coverage, centroid quality, facets and resolution invariance. */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { DEFAULTS, STATE, CURRENT_PAYLOAD_VERSION, serializeConfig, deserializeConfig, consumeOutdatedLinkReset } from '../src/state';
 import { VoronoiReliefGen, sampleReliefParamsFromState, __sitesForTest, __siteCandidatesForTest } from '../src/noise/voronoi-relief';
 import { presetState } from '../src/noise/presets';
@@ -88,17 +89,37 @@ function areaCV(sites: Array<{x: number; y: number}>): number {
   process.stdout.write(`polar candidates ${result.truncatedFrom}; nuclei ${nucleusIndices}; panel ${sixths}\n`);
   for (const radialMode of ['rings','rays','spiral'] as const) {
     for (const size of [{meshX:0.1,meshY:0.1},{meshX:36,meshY:24},{meshX:80,meshY:80}]) {
-      const bounded = {...p,...size,cellSize:0.2,radialMode,radialStrength:4,radialGrow:0,radialWarp:1};
-      const generated = __sitesForTest(bounded,false);
-      assert(generated.length <= 4096 && generated.length >= 3);
-      assert(generated.every(s => Number.isFinite(s.x) && Number.isFinite(s.y)), `${radialMode} finite bounded panel`);
+      for (const radialFoci of [[],p.radialFoci]) {
+        const bounded = {...p,...size,radialFoci,cellSize:0.2,radialMode,radialStrength:4,radialGrow:0,radialWarp:1};
+        const generated = __sitesForTest(bounded,false);
+        assert(generated.length <= 4096 && generated.length >= Math.max(1,radialFoci.length));
+        assert(generated.every(s => Number.isFinite(s.x) && Number.isFinite(s.y)), `${radialMode} finite bounded panel`);
+      }
     }
   }
-  for (const bad of [{meshX:1e6},{meshX:Number.MAX_VALUE,meshY:Number.MAX_VALUE},
-    {meshX:Infinity},{cellSize:NaN},{cellSize:Infinity}]) {
-    assert.throws(() => new VoronoiReliefGen(5).sampleGridResult({...p,...bad}),
-      {name:'RangeError',message:'Polar site enumeration exceeds supported work budget'});
-  }
+
+}
+
+// A subprocess timeout makes a missing guard a finite test failure instead of a runaway grid.
+{
+  const sampler = new URL('../src/noise/voronoi-relief.ts',import.meta.url).href;
+  const state = new URL('../src/state.ts',import.meta.url).href;
+  const code = `import assert from 'node:assert/strict';
+import {DEFAULTS} from ${JSON.stringify(state)};
+import {sampleReliefParamsFromState,VoronoiReliefGen} from ${JSON.stringify(sampler)};
+const p={...sampleReliefParamsFromState(2,4,36,24,5,DEFAULTS),cellSize:.4,relaxIterations:0,
+radialFoci:[{x:.1,y:.1},{x:.9,y:.9},{x:.5,y:.5}],radialFalloff:.02};
+for(const radialFoci of [[],p.radialFoci]) for(const bad of [
+ {meshX:1e6},{meshX:1000,meshY:1000},{meshX:Number.MAX_VALUE,meshY:Number.MAX_VALUE},
+ {meshX:NaN},{meshX:Infinity},{meshX:0},{meshX:-1},{meshY:0},{meshY:-1},
+ {cellSize:NaN},{cellSize:Infinity},{cellSize:0},{cellSize:-1}
+]) assert.throws(()=>new VoronoiReliefGen(5).sampleGridResult({...p,radialFoci,...bad}),
+{name:'RangeError',message:'Relief site enumeration exceeds supported work budget'});
+assert.throws(()=>new VoronoiReliefGen(5).sampleGridResult({...p,meshX:120,meshY:120,cellSize:.2,
+radialFalloff:.6,radialStrength:4,radialGrow:0}),
+{name:'RangeError',message:'Relief site enumeration exceeds supported work budget'});`;
+  const child = spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',code],{encoding:'utf8',timeout:3000});
+  assert.equal(child.status,0,`site work refusal: ${child.error?.message ?? child.stderr}`);
 }
 
 // Global retention follows the complete population, including Cartesian-only corners.
