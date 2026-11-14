@@ -15,7 +15,7 @@ const fixture = JSON.parse(readFileSync(new URL('./fixtures/noise-surface-baseli
   source: string;
   fixtures: { name: string; settings: object; hash: string; cols: number; rows: number; truncatedFrom: number; crestClipStatus: string }[];
 };
-assert.equal(fixture.source, 'slice7-folded-shapes-cellular-relative-planes-v2');
+assert.equal(fixture.source, 'slice7-folded-shapes-cellular-ordered-coordinates-v3');
 for (const item of fixture.fixtures) {
   Object.assign(STATE, DEFAULTS, item.settings);
   const params = noiseSurfaceParams(STATE);

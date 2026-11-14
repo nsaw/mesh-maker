@@ -24,8 +24,8 @@ implementation. A control restoring the old XOR must fail the signed-window test
 - [x] Enumerate production and documentation siblings before editing.
 - [x] Implement and mirror the cellular-only correction.
 - [x] Run diversity, BigInt, mutation, retained migration and GH checks.
-- [ ] Complete worker snapshot and browser control checks.
-- [ ] Freeze with normal hooks and record source/receipt boundaries.
+- [x] Complete worker snapshot and browser control checks.
+- [x] Freeze runtime source with normal hooks and record source/receipt boundaries.
 
 Final numerical parent integration, URL payload 22, native and release acceptance
 remain root-owned and pending.
@@ -41,3 +41,23 @@ The old symmetric XOR is a production negative control, not a change to the
 legacy relief hash. Historical migration metadata and its compressed fixture
 bytes remain untouched. Source URL version 21 is still preparation; root must
 join the newer numerical parent and set the final version to 22.
+
+`node_modules/.bin/tsx /tmp/meshcraft-recapture-cellular-worker.mts /Users/sawyer/Code/mesh-maker-generator-cleanup slice7-folded-shapes-cellular-ordered-coordinates-v3`
+recaptured the four plain-cellular worker expectations from normal-hook source
+`3374ff1`. It asserted the other 31 hashes and every grid/diagnostic metadata
+field unchanged, including all five relief cases. `npm run test:noise-worker`
+then passed against the refreshed expectations. These worker snapshots are
+extraction contracts, not independent correctness oracles.
+
+`npm run test:generators`, `npm run test:generator-controls`, `npm run build`,
+`npm run lint` and `npx tsc --noEmit -p tsconfig.cli.json` pass. The browser
+control check covers desktop, tablet and phone sizes declared in its script.
+Normal hooks run lint, app typechecking and staged secret scanning. The shortcut
+scan has only existing Python `any()` calls and ordinary English uses of that
+word; no new type escapes or diagnostic shortcuts were introduced.
+
+The runtime-source hook log is `/tmp/meshcraft-cellular-hook-source.log`.
+Bounded gate logs use `/tmp/meshcraft-cellular-*.log`; capture and legacy receipts
+use `/tmp/meshcraft-cellular-worker-recapture-3374ff1.json` and
+`/tmp/meshcraft-cellular-legacy-proof.json`. Full exports, hardware timing and
+native acceptance are outside this correction's verification scope.
