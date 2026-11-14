@@ -134,9 +134,10 @@ try {
   assert.equal(disposalAfter.programs, disposalBefore.programs, 'same shading regeneration retains shader programs');
   receipt.replacedBuffersDisposed = disposalAfter.buffers - disposalBefore.buffers;
   receipt.cpuThrottleRate = 4;
-  receipt.hardwareCompletionGate = !/swiftshader|llvmpipe|software/i.test(receipt.gpu);
+  receipt.hardwareRenderer = !/swiftshader|llvmpipe|software/i.test(receipt.gpu);
+  receipt.fullFrameAcceptance = 'required-dependent-4b';
   // Slice 4a records full-frame work. The required dependent 4b gate asserts its 100ms bound.
-  process.stdout.write(`responsiveness checked ${JSON.stringify({ gpu: receipt.gpu, hardwareCompletionGate: receipt.hardwareCompletionGate, longTasks: receipt.generationLongTasks })}\n`);
+  process.stdout.write(`responsiveness checked ${JSON.stringify({ gpu: receipt.gpu, hardwareRenderer: receipt.hardwareRenderer, longTasks: receipt.generationLongTasks })}\n`);
   await page.locator('#selPreset').selectOption('relief-pockets'); await waitFull();
   if (await page.locator('#sponsorBackdrop.visible').count()) await page.keyboard.press('Escape');
   await page.locator('#sl_reliefJitter').scrollIntoViewIfNeeded();
