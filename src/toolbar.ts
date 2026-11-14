@@ -62,6 +62,7 @@ export function setupTabs(): void {
       // Restore the destination's stock before building its controls, which clamps its cut depth.
       if (leavingDrape) buildSidebar();
       syncDepthCaps();
+      updateExportControls();
       generateMesh();
     });
   });

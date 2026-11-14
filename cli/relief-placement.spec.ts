@@ -34,6 +34,7 @@ for (const fixture of fixtures) {
     if (after !== before) { observed.add(key); assert(allowed.has(key), `${key} changes producer coordinates/count/pins/order but is missing from its placement dependency list`); }
   }
 }
+assert.deepEqual(observed, allowed, 'every declared producer placement dependency is exercised by the census');
 assert(observed.has('reliefDepthVariation'), 'the census reaches suppression pruning');
 assert(observed.has('reliefAttractorRadius'), 'the census reaches indirect attractor density');
 assert(observed.has('reliefRadialMode'), 'the census reaches polar placement');

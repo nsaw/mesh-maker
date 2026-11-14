@@ -197,7 +197,8 @@ function doRender(): void {
     3 * Math.sin(phi) * Math.sin(theta),
     3 * Math.cos(phi),
   );
-  _gizmoCamera.up.copy(_camera.up);
+  if (STATE.viewMode === 'plan') _gizmoCamera.position.set(0, 0, 3);
+  _gizmoCamera.up.copy(activeCamera().up);
   _gizmoCamera.lookAt(0, 0, 0);
 
   _renderer.setViewport(gx, gy, gs, gs);
@@ -642,9 +643,6 @@ export function fitVisibleSource(): boolean {
   const wrap = document.getElementById('canvasWrap')!;
   const width = wrap.clientWidth, height = wrap.clientHeight;
   if (!width || !height) return false;
-  if (STATE.viewMode === 'plan') {
-    STATE.zoom = 1; STATE.panX = 0; STATE.panY = 0; setCameraFromState(); return true;
-  }
   const bounds = wrap.getBoundingClientRect();
   const frame: Frame = { x: 16, y: 16, width: width - 32, height: height - 32 };
   // Reserve the overlays' measured bands, including the renderer's 80 px axis inset.
@@ -655,6 +653,14 @@ export function fitVisibleSource(): boolean {
   frame.y = top;
   frame.height = height - top - bottom;
   if (frame.height <= 0 || frame.width <= 0) return false;
+  if (STATE.viewMode === 'plan') {
+    const baseHeight = Math.max(STATE.meshY * 1.15, STATE.meshX * 1.15 * height / width);
+    const baseWidth = baseHeight * width / height;
+    STATE.zoom = Math.max(0.1, Math.min(10, frame.width * baseWidth / (STATE.meshX * width), frame.height * baseHeight / (STATE.meshY * height)));
+    STATE.panX = frame.x + frame.width / 2 - width / 2;
+    STATE.panY = frame.y + frame.height / 2 - height / 2;
+    setCameraFromState(); return true;
+  }
   const center = getMeshCenter();
   _camera.updateMatrixWorld(true);
   const right = new THREE.Vector3().setFromMatrixColumn(_camera.matrixWorld, 0);

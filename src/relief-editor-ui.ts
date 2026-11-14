@@ -3,7 +3,7 @@ import { syncRange } from './slider-utils';
 import { STATE, type MeshState } from './state';
 import { NOISE_SURFACE_KEYS } from './noise/surface';
 import { noiseGeneration } from './noise/controller';
-import { ensureFullNoiseSurface, generateMesh } from './mesh';
+import { ensureFullNoiseSurface, generateMesh, debouncedGenerate } from './mesh';
 import { ReliefEditor, PLACEMENT_KEYS } from './relief-editor';
 import { ReliefEditorJobs } from './relief-editor-jobs';
 import { encodeReliefProject, type ReliefProjectParams } from './relief-project';
@@ -17,6 +17,7 @@ export let cellTool: 'move' | 'add' | 'erase' = 'move';
 let applied = '';
 let ready = false;
 let controlGesture: string | null = null;
+let generatingGesture = false;
 let editorChanged: () => void = () => undefined;
 export function setEditorChangeListener(callback: () => void): void { editorChanged = callback; }
 export function selectCell(id: number | null): void { selectedCell = id; syncCellEditor(); editorChanged(); }
@@ -182,9 +183,14 @@ export function setupCellEditor(): void {
         STATE.activePreset = null; STATE.activeProfile = null;
         const preset = document.getElementById('selPreset') as HTMLSelectElement | null; if (preset) preset.value = '';
         document.querySelector('.preset-pill.active[data-profile]')?.classList.remove('active');
-        restoreReliefDocument(); generateMesh();
+        restoreReliefDocument();
+        if (reliefEditor.gesturing) {
+          if (!generatingGesture) noiseGeneration.beginGesture();
+          generatingGesture = true; debouncedGenerate('reliefRevision', 'preview');
+        } else { generatingGesture = false; generateMesh(); }
       }
     }
+    if (!reliefEditor.gesturing && generatingGesture) { generatingGesture = false; generateMesh(); }
     syncCellEditor(); editorChanged();
   };
   noiseGeneration.subscribeFullRelief(source => {

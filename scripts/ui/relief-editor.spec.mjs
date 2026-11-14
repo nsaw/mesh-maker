@@ -33,7 +33,7 @@ try {
   await page.route(/^https:\/\//, route => route.abort());
   await page.goto(url); await idle(page); await page.click('#btnFreezeCells');
   await page.waitForSelector('#cellOverlay', {state: 'visible'}); await idle(page);
-  await page.click('#btnZoomExtents');
+  await page.click('#btnZoomExtents'); await page.click('#btnResetCamera');
   const initial = await save(page), before = await download(page, '#btnExport'), initialXY = xy(initial), beforeDxf = await dxf(page);
   assert.match(beforeDxf.toString(), /CUT_INNER/);
   const index = initial.sites.ids.findIndex((_, i) => initialXY[i * 2] > 1 && initialXY[i * 2] < 6 && initialXY[i * 2 + 1] > 1 && initialXY[i * 2 + 1] < 5); assert(index >= 0);
@@ -63,15 +63,25 @@ try {
   await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await idle(page);
   assert.deepEqual((await save(page)).sites, initial.sites, 'second real touch cancels the transaction');
   await page.mouse.click(start.x, start.y); await page.check('#cellPinned');
-  const pinned = await save(page); assert.equal(pinned.sites.pinned[index], 1);
+  let pinned = await save(page); assert.equal(pinned.sites.pinned[index], 1);
+  const otherIndex = (index + 1) % pinned.sites.count, otherPoint = await point(page, initialXY[otherIndex * 2], initialXY[otherIndex * 2 + 1]);
+  await page.mouse.click(otherPoint.x, otherPoint.y); await page.check('#cellPinned'); pinned = await save(page);
   await page.click('#cellTool_erase'); await page.mouse.click(start.x, start.y); await idle(page);
-  const erased = await save(page); assert.equal(erased.sites.count, initial.sites.count - 1); assert(!erased.sites.ids.includes(initial.sites.ids[index]));
+  const erased = await save(page); assert.equal(erased.sites.count, initial.sites.count - 1); assert(!erased.sites.ids.includes(initial.sites.ids[index])); assert.equal(erased.sites.pinned[erased.sites.ids.indexOf(initial.sites.ids[otherIndex])], 1);
   await page.click('#cellTool_add'); const addPoint = await point(page, 0.3, 0.3); await page.mouse.click(addPoint.x, addPoint.y); await idle(page);
   const added = await save(page); assert.equal(added.sites.count, initial.sites.count);
-  for (const id of erased.sites.ids) assert(added.sites.ids.includes(id), 'surviving cell identities persist');
+  for (const id of erased.sites.ids) {assert(added.sites.ids.includes(id), 'surviving cell identities persist'); assert.equal(added.sites.pinned[added.sites.ids.indexOf(id)], erased.sites.pinned[erased.sites.ids.indexOf(id)], 'surviving pins persist through Add');}
   await page.locator('#cellProjectInput').setInputFiles({name: 'exact.mcproject', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned))});
   await page.waitForFunction(() => document.getElementById('cellEditorStatus')?.textContent?.includes('Saved.')); await idle(page);
   assert.deepEqual((await save(page)).sites, pinned.sites, 'Save/Open preserves exact Float64 sites, identities and pins');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.click('#btnCopyLink'); const linked = await page.evaluate(() => navigator.clipboard.readText());
+  const payload = JSON.parse(Buffer.from(new URL(linked).hash.slice(3), 'base64url').toString()), ids = Buffer.from(payload._sites.identities, 'base64');
+  assert.deepEqual(Array.from({length: payload._sites.count}, (_, i) => ids.readUInt32LE(i * 4)), pinned.sites.ids);
+  assert.deepEqual(Array.from(Buffer.from(payload._sites.pins, 'base64')), pinned.sites.pinned);
+  const linkedPage = await browser.newPage({viewport: {width:1440,height:900}}); await linkedPage.route(/^https:\/\//, route => route.abort());
+  await linkedPage.goto(linked); await idle(linkedPage); await linkedPage.waitForFunction(() => !document.getElementById('btnSaveProject')?.disabled);
+  const reopenedLink = await save(linkedPage); assert.deepEqual(reopenedLink.sites.ids, pinned.sites.ids); assert.deepEqual(reopenedLink.sites.pinned, pinned.sites.pinned); await linkedPage.close();
   await page.locator('#cellProjectInput').setInputFiles({name: 'corrupt.mcproject', mimeType: 'application/json', buffer: Buffer.from('{')});
   await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('JSON')); assert.deepEqual((await save(page)).sites, pinned.sites);
   await page.evaluate(() => {
@@ -110,6 +120,8 @@ try {
   for (const mode of ['solid', 'wireframe', 'both', 'points', 'plan']) {await page.click(`[data-view="${mode}"]`); await idle(page);}
   await page.click('[data-mode="depthmap"]'); await page.click('[data-mode="noise"]'); await idle(page);
   assert.deepEqual((await save(page)).sites, pinned.sites, 'mode navigation retains the procedural authoring document');
+  await page.waitForFunction(() => document.getElementById('cellGraphStatus')?.textContent?.includes('boundaries and DXF use'));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.screenshot({path: 'screenshots/playwright/relief-editor-1440.png'});
   assert.deepEqual(errors, []);
   await page.close();
@@ -118,7 +130,7 @@ try {
   const handleConfig = {...config, reliefRadialFociCount: 1, reliefRadialFocus1X: 0.3, reliefRadialFocus1Y: 0.5,
     reliefAttractorMode: 'point', reliefAttractorX: 0.7, reliefAttractorY: 0.7, reliefDensityStrength: 1.8};
   await handlePage.goto(url.split('?')[0] + '?c=' + Buffer.from(JSON.stringify(handleConfig)).toString('base64url'));
-  await idle(handlePage); await handlePage.click('#btnFreezeCells'); await idle(handlePage); await handlePage.click('#btnZoomExtents');
+  await idle(handlePage); await handlePage.click('#btnFreezeCells'); await idle(handlePage); await handlePage.click('#btnZoomExtents'); await handlePage.click('#btnResetCamera');
   const handleInitial = await save(handlePage);
   for (const [xKey, yKey] of [['reliefRadialFocus1X', 'reliefRadialFocus1Y'], ['reliefAttractorX', 'reliefAttractorY']]) {
     const startHandle = await point(handlePage, handleInitial.params[xKey] * 8, handleInitial.params[yKey] * 6);
@@ -155,9 +167,11 @@ try {
     for (const target of targets) {assert(target.height >= 44, target.id); assert(target.size >= 13, target.id);}
     await phone.locator('#sheetHandle').focus(); await phone.keyboard.press('Home');
     const stage = await phone.locator('#canvasWrap').boundingBox(); assert(stage.height >= 664 * 0.70, 'editor retains the mobile peek stage');
+    await phone.waitForFunction(() => document.getElementById('cellGraphStatus')?.textContent?.includes('boundaries and DXF use'));
+    await phone.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await phone.screenshot({path: `screenshots/playwright/relief-editor-${width}.png`}); await phone.close();
   }
-  process.stdout.write('Production cell editor drag/undo STL bytes, keyboard, pointer cancellation, pins, identity, project files, pending layout, mode ownership and phone targets passed.\n');
+  process.stdout.write('Production cell editor drag/undo STL and DXF bytes, keyboard, pointer cancellation, pending focus/anchor Apply/Undo, pins, identity, files, mode ownership and phone targets passed.\n');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
