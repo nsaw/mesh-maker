@@ -241,12 +241,11 @@ released(workers[1], deadline);
 // Kernel metadata is privately copied before transfer; retired-query identities never reach a worker.
 {
   const active=structuredClone(source);
-  active.query.warp={amplitude:0.4,frequency:0.1,seed:37,kernel:new SimplexNoiseGen(37).describeKernel()};
+  active.query.warp={amplitude:0.4,frequency:0.1,seed:37,kernel:structuredClone(new SimplexNoiseGen(37).describeKernel())};
   const {controller,workers,deadline}=harness();
   const pending=controller.request({source:active,revision:8});
   const posted=workers[0].message!.source.query.warp.kernel!;
   const perm=posted.perm[0],gradient=posted.grad2[0][0];
-  active.query.warp.kernel=structuredClone(active.query.warp.kernel);
   Reflect.set(active.query.warp.kernel!.perm,0,perm^1);
   Reflect.set(active.query.warp.kernel!.grad2[0],0,-gradient);
   assert.equal(posted.perm[0],perm);assert.equal(posted.grad2[0][0],gradient);
