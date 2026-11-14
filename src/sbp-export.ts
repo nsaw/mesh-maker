@@ -82,11 +82,18 @@ function clearanceDefaults(): { safeZ: number; homeZ: number } {
   return { safeZ, homeZ: Math.min(6, Math.max(1, Number((safeZ + 0.5).toFixed(1)))) };
 }
 
+/** Remove arithmetic noise at a short-decimal gap endpoint, such as 1.4 - 0.1.
+ *  The IEEE guard keeps genuinely precise derived bounds; user requests never pass through this. */
+function clearanceEndpoint(value: number): number {
+  const compact = Number(value.toFixed(12));
+  return Math.abs(compact - value) <= Number.EPSILON * 4 * Math.max(1, Math.abs(value)) ? compact : value;
+}
+
 /** A tenth-inch gap is shared by native ranges, reset clamping and input handlers. */
 function clearanceBounds(): { safeZMax: number; homeZMin: number } {
   return {
-    safeZMax: Math.max(0.5, Math.min(6, Math.floor((SBP_STATE.homeZ - 0.1) * 10 + 1e-6) / 10)),
-    homeZMin: Math.min(6, Math.max(1, Math.ceil((SBP_STATE.safeZ + 0.1) * 10 - 1e-6) / 10)),
+    safeZMax: Math.max(0.5, Math.min(6, clearanceEndpoint(SBP_STATE.homeZ - 0.1))),
+    homeZMin: Math.min(6, Math.max(1, clearanceEndpoint(SBP_STATE.safeZ + 0.1))),
   };
 }
 
@@ -601,14 +608,14 @@ export function wireSBPControls(): void {
   const safeZEl = document.getElementById('sl_sbpSafeZ') as HTMLInputElement | null;
   const homeZEl = document.getElementById('sl_sbpHomeZ') as HTMLInputElement | null;
   if (safeZEl) safeZEl.addEventListener('input', () => {
-    const val = Number(readRangeValue(safeZEl).toFixed(1));
+    const val = readRangeValue(safeZEl);
     SBP_STATE.safeZ = Math.min(clearanceBounds().safeZMax, Math.max(0.5, val));
     syncClearanceBounds();
     invalidateSbpStats();
   });
 
   if (homeZEl) homeZEl.addEventListener('input', () => {
-    const val = Number(readRangeValue(homeZEl).toFixed(1));
+    const val = readRangeValue(homeZEl);
     SBP_STATE.homeZ = Math.max(clearanceBounds().homeZMin, Math.min(6, val));
     syncClearanceBounds();
     invalidateSbpStats();
