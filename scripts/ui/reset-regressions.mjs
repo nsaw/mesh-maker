@@ -479,10 +479,15 @@ export async function verifyCountDomains(page) {
     } else assert.equal(await assertSerializedRange(page, key, Number(await input(page, key).getAttribute('data-default'))), value);
   }
   await page.selectOption('#selNoiseType', 'voronoi-relief');
-  for (const [key, value, expected] of [['reliefRelaxIterations', 1.9, 1], ['reliefRadialFociCount', 2.9, 2], ['reliefInvertProfile', 0.9, 0]]) {
+  for (const [key, value, expected] of [['reliefRelaxIterations', 1.9, 1], ['reliefRadialFociCount', 2.9, 2]]) {
     await edit(key, value);
     assert.equal(await assertSerializedRange(page, key, Number(await input(page, key).getAttribute('data-default'))), expected);
   }
+  await input(page, 'reliefInvertProfile').check();
+  assert.equal((await copiedConfiguration(page)).config.reliefInvertProfile, 1, 'Domed Floors checkbox stores numeric one');
+  await reset(page, 'reliefInvertProfile').tap();
+  assert.equal(await input(page, 'reliefInvertProfile').isChecked(), false);
+  assert.equal((await copiedConfiguration(page)).config.reliefInvertProfile ?? 0, 0, 'Domed Floors reset stores numeric zero');
   await page.locator('.mode-tab[data-mode="depthmap"]').click();
   await edit('dmSmoothRadiusIn', depthRadius);
   assert.equal(await assertSerializedRange(page, 'dmSmoothRadiusIn', 0), depthRadius);

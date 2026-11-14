@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { Vector3, Quaternion } from 'three';
+import { Matrix4, Vector3 } from 'three';
+import { installFrameProbe } from './frame-probe.mjs';
+import { verifySmallMasterRanges } from './reset-regressions.mjs';
 import { mkdir } from 'node:fs/promises';
 
 const range = async (page, key, value) => page.locator(`#sl_${key}`).evaluate((element, number) => {
@@ -20,7 +22,9 @@ async function copyState(page) {
   await page.locator('#btnCopyLink').click();
   const link = await page.evaluate(() => document.documentElement.dataset.copied);
   const encoded = new URL(link).searchParams.get('c');
-  return encoded ? JSON.parse(Buffer.from(encoded, 'base64url').toString()) : {};
+  const config = encoded ? JSON.parse(Buffer.from(encoded, 'base64url').toString()) : {};
+  const camera = await page.locator('#viewPane input[type=range][data-key]').evaluateAll(inputs => Object.fromEntries(inputs.filter(input => ['orbit','tilt','roll','zoom'].includes(input.dataset.key)).map(input => [input.dataset.key, Number(input.dataset.value)])));
+  return { ...config, ...camera };
 }
 async function fit(page) {
   if (page.viewportSize().width <= 900) await page.locator('#btnOverflow').click();
@@ -55,27 +59,21 @@ async function checkTargets(page) {
   assert.deepEqual(small, [], 'visible mobile text is at least 13 px with fallback fonts');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
 }
+async function projectPoint(page, point) {
+  const matrices = await page.evaluate(() => window.fitProbe);
+  assert(matrices, 'production mesh draw supplied its actual matrices');
+  const canvas = await page.locator('#canvasWrap').boundingBox();
+  const position = new Vector3(...point).applyMatrix4(new Matrix4().fromArray(matrices.modelViewMatrix)).applyMatrix4(new Matrix4().fromArray(matrices.projectionMatrix));
+  return { x: (position.x + 1) * canvas.width / 2, y: (1 - position.y) * canvas.height / 2 };
+}
 async function checkProjectedFit(page, source) {
-  const state = { orbit: 235, tilt: -25, roll: 0, zoom: 1, panX: 0, panY: 0, ...await copyState(page) };
   const canvas = await page.locator('#canvasWrap').boundingBox();
   const dims = await page.locator('#dimsOverlay').boundingBox(), stats = await page.locator('#statsOverlay').boundingBox();
   const top = Math.max(96, dims.y + dims.height - canvas.y + 8), bottom = canvas.y + canvas.height - stats.y + 8;
   const frame = { left: 16, right: canvas.width - 16, top, bottom: canvas.height - bottom };
-  const phi = (90 + state.tilt) * Math.PI / 180, theta = state.orbit * Math.PI / 180;
-  const back = new Vector3(Math.sin(phi) * Math.cos(theta), Math.sin(phi) * Math.sin(theta), Math.cos(phi));
-  const forward = back.clone().negate();
-  const right = new Vector3().crossVectors(forward, new Vector3(0, 0, 1)).normalize();
-  const up = new Vector3().crossVectors(right, forward).normalize();
-  if (state.roll) up.applyQuaternion(new Quaternion().setFromAxisAngle(forward, state.roll * Math.PI / 180));
-  right.crossVectors(forward, up).normalize();
-  const radius = Math.max(source.x, source.y) * 1.2 * Math.max(1, canvas.height / canvas.width) / state.zoom;
-  const scale = canvas.height / (2 * Math.tan(Math.PI / 6));
   for (const x of [0, source.x]) for (const y of [0, source.y]) for (const z of [0, source.stock]) {
-    const point = new Vector3(x - source.x / 2, y - source.y / 2, z - source.stock / 2);
-    const depth = radius - point.dot(back);
-    const px = canvas.width / 2 + (point.dot(right) * scale + state.panX * radius) / depth;
-    const py = canvas.height / 2 + (-point.dot(up) * scale + state.panY * radius) / depth;
-    assert(px >= frame.left - 1 && px <= frame.right + 1 && py >= frame.top - 1 && py <= frame.bottom + 1, `source corner ${px},${py} inside ${JSON.stringify(frame)}`);
+    const projected = await projectPoint(page, [x, y, z]);
+    assert(projected.x >= frame.left - 1 && projected.x <= frame.right + 1 && projected.y >= frame.top - 1 && projected.y <= frame.bottom + 1, `GPU source corner ${JSON.stringify(projected)} inside ${JSON.stringify(frame)}`);
   }
 }
 
@@ -97,6 +95,7 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(installFrameProbe);
     await page.route(/^https:\/\//, route => route.abort());
     await page.goto(origin);
     await page.waitForSelector('#selPreset', { state: 'attached' });
@@ -105,13 +104,14 @@ try {
     if (width === 390) assert(initialCanvas.height >= height * 0.7, 'peek gives the visible scene at least 70% of screen height');
     if (output) await page.screenshot({ path: `${output}/${width}-peek.png` });
     if (width > 900) {
-      assert.equal(await page.locator('#sidebar').evaluate(e => e.clientWidth), 320);
+      assert.equal((await page.locator('#sidebar').boundingBox()).width, 320);
       assert.equal(await page.locator('#sheetChrome').isVisible(), false);
       assert.equal(await page.locator('.export-bar').evaluate(e => e.parentElement.className), 'viewport');
       const small = await page.locator('body *').evaluateAll(elements => elements.filter(e => e.getBoundingClientRect().width && e.getBoundingClientRect().height && getComputedStyle(e).visibility === 'visible' && parseFloat(getComputedStyle(e).fontSize) < 11).map(e => e.className));
       assert.deepEqual(small, []);
       await context.close();
       receipts.push({ width, desktopSidebar: true });
+      process.stdout.write(`PASS desktop sidebar ${width}x${height}\n`);
       continue;
     }
     await checkTargets(page);
@@ -126,6 +126,7 @@ try {
     await pane(page, 'shape');
     await range(page, 'resolution', 40);
     await pane(page, 'generator');
+    await open(page, 'noise-parameters');
     await page.selectOption('#selNoiseType', 'voronoi-relief');
     assert.equal(await page.locator('#tab-generator').textContent(), 'Relief');
     await page.locator('.relief-controls').evaluateAll(sections => sections.forEach(section => {
@@ -157,7 +158,7 @@ try {
     assert.equal(await page.locator('#sl_reliefBaseAmplitude').isVisible(), true);
     await checkTargets(page);
     if (output) for (const section of ['cells', 'walls-floors', 'layout', 'base']) {
-      await page.locator(`#${section}-section-body-toggle`).scrollIntoViewIfNeeded();
+      await page.locator(`#${section}-section-body-toggle`).evaluate(element => { const sidebar = document.getElementById('sidebar'); sidebar.scrollTop += element.getBoundingClientRect().top - sidebar.getBoundingClientRect().top; });
       await page.screenshot({ path: `${output}/${width}-${section}.png` });
     }
     // Actual task-tab keyboard navigation uses one tab stop and linked panel roles.
@@ -183,9 +184,12 @@ try {
     // Range and canvas pointer gestures cannot start a sheet drag.
     await open(page, 'mesh-dimensions');
     const snapBefore = await page.locator('body').getAttribute('data-sheet-snap');
+    await page.locator('#sl_resolution').scrollIntoViewIfNeeded();
+    const beforeRange = await page.locator('#sl_resolution').getAttribute('data-value');
     const rangeBox = await page.locator('#sl_resolution').boundingBox();
     await page.mouse.move(rangeBox.x + 30, rangeBox.y + 22); await page.mouse.down(); await page.mouse.move(rangeBox.x + 60, rangeBox.y + 22); await page.mouse.up();
     assert.equal(await page.locator('body').getAttribute('data-sheet-snap'), snapBefore);
+    assert.notEqual(await page.locator('#sl_resolution').getAttribute('data-value'), beforeRange, 'the native range received the pointer gesture');
     // Wide and tall sources fit at peek without overlapping the fixed overlays.
     for (const source of [{ x: 36, y: 4, stock: 0.75 }, { x: 3, y: 24, stock: 0.75 }]) {
       await range(page, 'meshX', source.x); await range(page, 'meshY', source.y); await range(page, 'baseThickness', source.stock);
@@ -201,6 +205,36 @@ try {
     await page.mouse.move(handle.x + 100, handle.y + 22); await page.mouse.down(); await page.mouse.move(handle.x + 100, 70, { steps: 12 }); await page.mouse.up();
     assert.equal(await page.locator('body').getAttribute('data-sheet-snap'), 'full');
     await page.locator('#sheetHandle').press('Home');
+    const preservedCamera = await copyState(page);
+    const peekBox = await page.locator('#canvasWrap').boundingBox();
+    const peekCentre = await projectPoint(page, [1.5, 12, 0.375]);
+    await page.locator('#sheetHandle').press('ArrowUp');
+    await page.waitForTimeout(100);
+    const halfBox = await page.locator('#canvasWrap').boundingBox();
+    const halfCentre = await projectPoint(page, [1.5, 12, 0.375]);
+    assert(Math.abs((peekCentre.y - peekBox.height / 2) - (halfCentre.y - halfBox.height / 2)) < 0.05, 'snap preserves the user camera pan');
+    assert.deepEqual(await copyState(page), preservedCamera);
+    await page.locator('#sheetHandle').press('Home');
+    await page.setViewportSize({ width: height, height: width });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await copyState(page), preservedCamera, 'orientation retains camera settings');
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await copyState(page), preservedCamera);
+    const touch = await context.newCDPSession(page);
+    const stage = await page.locator('#canvasWrap').boundingBox();
+    const cx = Math.round(stage.width / 2), cy = Math.round(stage.y + stage.height / 2);
+    const gestureState = await copyState(page);
+    const centerBeforeGesture = await projectPoint(page, [1.5, 12, 0.375]);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx - 30, y: cy, id: 1 }, { x: cx + 30, y: cy, id: 2 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx - 45, y: cy + 15, id: 1 }, { x: cx + 55, y: cy + 15, id: 2 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const afterGesture = await copyState(page);
+    assert.notEqual(afterGesture.zoom, gestureState.zoom, 'two-finger pinch changes camera zoom');
+    const centerAfterGesture = await projectPoint(page, [1.5, 12, 0.375]);
+    assert(Math.abs(centerAfterGesture.y - centerBeforeGesture.y) > 1, 'two-finger translation changes the projected scene centre');
+    assert.equal(await page.locator('body').getAttribute('data-sheet-snap'), 'peek');
+    await touch.detach();
     // Model keyboard occlusion without resizing the browser. Exercise zero available scene too.
     const beforeKeyboard = await copyState(page);
     await page.evaluate(() => {
@@ -224,23 +258,44 @@ try {
     });
     await page.waitForTimeout(100);
     const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setSafeAreaInsets', { insets: { top: 0, right: 0, bottom: 34, left: 0 } });
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right: 0, bottom: 34, left: 0 } });
     await pane(page, 'export');
     assert.equal(await page.locator('#sidebar').evaluate(e => getComputedStyle(e).paddingBottom), '34px');
     assert((await page.locator('#btnExport').boundingBox()).y + 44 <= height - 34);
-    await cdp.send('Emulation.setSafeAreaInsets', { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
     await cdp.detach();
     // Every generation mode keeps its mode-aware task label and leaves Sponsors independent.
     for (const [mode, label] of [['depthmap', 'Image'], ['drape', 'Drape'], ['noise', 'Relief']]) {
       await page.locator(`.mode-tab[data-mode="${mode}"]`).click();
       await pane(page, 'generator');
       assert.equal(await page.locator('#tab-generator').textContent(), label);
+      if (mode === 'drape') await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
+      if (mode === 'depthmap') {
+        await open(page, 'depth-map');
+        await page.locator('#depthMapInput').setInputFiles({ name: 'frame-proof.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="173" height="127"><rect width="173" height="127" fill="white"/><rect width="80" height="127" fill="black"/></svg>') });
+        await page.waitForFunction(() => document.getElementById('depthMapInput').closest('.upload-zone').textContent.includes('frame-proof.svg'));
+      }
+      if (mode !== 'noise') {
+        await page.waitForFunction(() => !document.getElementById('genOverlay').classList.contains('visible'));
+        const dimensions = await page.locator('#shapePane input[data-key]').evaluateAll(inputs => Object.fromEntries(inputs.map(input => [input.dataset.key, Number(input.dataset.value)])));
+        await fit(page);
+        await checkProjectedFit(page, { x: dimensions.meshX, y: dimensions.meshY, stock: dimensions.baseThickness });
+        if (output) await page.screenshot({ path: `${output}/${width}-${mode}-fit.png` });
+        await pane(page, 'generator');
+      }
+      await page.locator('#generatorPane .section').evaluateAll(sections => sections.forEach(section => section.classList.remove('collapsed')));
+      await checkTargets(page);
       await pane(page, 'sponsors');
       assert.equal(await page.locator('body').getAttribute('class'), `mode-${mode}`);
       await checkTargets(page);
     }
+    await pane(page, 'generator');
+    await verifySmallMasterRanges(page);
+    await fit(page);
+    await checkProjectedFit(page, { x: 0.5, y: 0.75, stock: 0.125 });
     assert.deepEqual(errors, []);
     receipts.push({ width, visibleCanvas: initialCanvas.height, allOpenReliefControls: count, targets: true, fit: true, snaps: true, modes: true });
+    process.stdout.write(`PASS mobile layout ${width}x${height}\n`);
     await context.close();
   }
   process.stdout.write(JSON.stringify(receipts) + '\n');

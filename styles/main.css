@@ -647,7 +647,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   .header-right { gap: 0; }
   .mode-tabs { padding: 0; gap: 0; }
   .mode-tab { min-height: 44px; padding: 0 9px; font-size: 13px; letter-spacing: 0; }
-  .mobile-overflow { display: block; min-width: 52px; padding: 0 6px; }
+  .mobile-overflow { display: block; min-width: 52px; padding: 0 6px; font-size: 13px; }
   .main { position: relative; display: block; }
   .viewport { position: absolute; inset: 0 0 var(--sheet-height, 120px); min-height: 0; }
   .sheet-chrome { display: flex; flex-direction: column; position: absolute; bottom: calc(var(--sheet-height, 120px) - 88px); left: 0; right: 0; z-index: 30; height: 88px; background: var(--bg2); border-top: 1px solid var(--bg4); }
@@ -707,6 +707,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   overflow-wrap: anywhere;
 }
 .cnc-note.cnc-warn { color: var(--warn); }
+.relief-controls .profile-note { color: var(--text2); }
 
 .inline-row .control-label > span:first-child { flex-basis: 100%; white-space: normal; }
 .inline-row .control-label .val { margin-left: auto; }
@@ -747,4 +748,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 
 @media (max-width: 900px) {
   .sidebar *, .viewport-toolbar *, .stats-overlay *, .dims-overlay *, .toast { font-size: max(13px, 1em) !important; }
+  .sidebar input[type="text"], .sidebar input[type="number"], .sidebar .val-edit, .export-bar .filename-input { font-size: 16px !important; }
+  .control-reset { min-width: 44px; min-height: 44px; }
+  .sponsor-img-wrap { min-height: 44px; }
 }

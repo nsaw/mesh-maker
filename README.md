@@ -109,6 +109,8 @@ src/
 ├── stats.ts             # Stats overlay (format-aware: triangles or SBP moves)
 ├── toast.ts             # Toast notifications
 ├── sidebar-state.ts     # Pane scroll/focus and persistent section state
+├── mobile-layout.ts     # Phone task panes, handle snaps and measured stage
+├── fit-frame.ts         # Perspective fitting within the visible scene
 ├── sponsor.ts           # Explicit Sponsors pane
 └── sbp/                 # STL-to-SBP pipeline (shared between web + CLI, zero Node deps)
     ├── types.ts         # ToolDef, SbpConfig, ToolpathMove, ToolpathSection
@@ -176,7 +178,7 @@ The CLI reads Vectric `.vtdb` tool databases (SQLite) via `--vtdb` for cutting p
 
 ### Web
 
-Select **SBP** as the export format in the toolbar. The SBP config panel appears in the sidebar with tool selection, material profile, and roughing/finishing toggles. Two modes:
+Select **SBP** as the export format. On a phone, file actions and the SBP settings are in the Export tab. On desktop, the SBP config panel appears in the sidebar with tool selection, material profile, and roughing/finishing toggles. Two modes:
 
 1. **From mesh**: Exports the current MeshCraft mesh directly (instant)
 2. **From STL upload**: Upload any binary STL file -- runs the full pipeline in a Web Worker to keep the UI responsive

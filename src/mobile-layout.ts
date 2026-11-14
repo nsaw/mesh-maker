@@ -138,8 +138,8 @@ export function setupMobileLayout(): void {
     if (mobile()) selectMobilePane(previousControls, true);
   });
   document.querySelectorAll('.mode-tab').forEach(tab => tab.addEventListener('click', () => {
-    if (active === 'sponsors') active = 'generator';
-    syncMobilePanes();
+    if (active === 'sponsors') selectMobilePane('generator');
+    else syncMobilePanes();
   }));
   let drag: { id: number; startY: number; startHeight: number; moved: boolean } | null = null;
   let suppressClick = false;
@@ -161,7 +161,7 @@ export function setupMobileLayout(): void {
       const height = Math.max(0, drag.startHeight + drag.startY - event.clientY);
       setSheetSnap(snaps.reduce((best, candidate) => Math.abs(snapHeight(candidate) - height) < Math.abs(snapHeight(best) - height) ? candidate : best));
     } else layoutSheet();
-    suppressClick = drag.moved;
+    suppressClick = drag.moved && !cancelled;
     drag = null;
   };
   handle.addEventListener('pointerup', endDrag);

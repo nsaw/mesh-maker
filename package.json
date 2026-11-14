@@ -33,7 +33,9 @@
     "test:export-authority": "node scripts/test-export-authority.mjs",
     "test:render-geometry": "tsx cli/render-geometry.spec.ts",
     "test:ui-values": "node scripts/ui/values.spec.mjs",
-    "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs"
+    "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs",
+    "test:fit-frame": "tsx cli/fit-frame.spec.ts",
+    "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

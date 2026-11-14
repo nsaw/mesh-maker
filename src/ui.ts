@@ -333,12 +333,12 @@ function buildReliefSections(): HTMLElement[] {
   domed.type = 'checkbox'; domed.id = 'sl_reliefInvertProfile';
   domed.dataset.key = 'reliefInvertProfile'; domed.dataset.default = String(DEFAULTS.reliefInvertProfile);
   domed.checked = STATE.reliefInvertProfile > 0.5;
-  const label = createElement('label', '', 'Domed Floors');
+  const label = createElement('label', 'control-label', 'Domed Floors');
   label.htmlFor = domed.id;
   checkbox.append(domed, label);
   return [
     buildSection('Cells', [
-      note('Cell Size sets the spacing in inches. Density Boost adds cells; patchiness varies their size across the panel.'),
+      note('Spacing is in inches. Density Boost adds cells; patchiness varies their size across the panel.'),
       slider('reliefCellSize', 'Cell Size (inches)', 0.4, 6, 0.1),
       slider('reliefJitter', 'Jitter', 0, 1, 0.05),
       slider('reliefRelaxIterations', 'Lloyd Relaxation', 0, 2, 1),
@@ -347,7 +347,7 @@ function buildReliefSections(): HTMLElement[] {
       slider('reliefDensityNoiseFreq', 'Patch Scale', 0.02, 0.3, 0.01),
     ], false, 'noise-only relief-controls'),
     buildSection('Walls & Floors', [
-      note('Lower Floor Size leaves more of each cell flat. Domed Floors carves the boundaries; Pillowed Floors raises the centres of sunken floors.'),
+      note('Lower Floor Size leaves more of each cell flat. Domed Floors carves the boundaries. Pillowed Floors raises the centres of sunken floors.'),
       enumSelect('reliefProfile', 'Profile', [['hemisphere', 'Hemisphere'], ['cosine', 'Cosine'], ['parabolic', 'Parabolic']]),
       enumSelect('reliefPolarity', 'Polarity', [['domes', 'Domes (raised)'], ['pockets', 'Pockets (sunken)']]),
       slider('reliefSeamDepth', 'Floor Size', 0.05, 1, 0.05),
@@ -361,7 +361,7 @@ function buildReliefSections(): HTMLElement[] {
       slider('reliefCrestVariation', 'Crest Variation', 0, 1, 0.05),
     ], false, 'noise-only relief-controls'),
     buildSection('Layout', [
-      note('Attractors fade the cells across the panel. Starburst foci place radial cells; Anisotropy stretches the distance used to shape them.'),
+      note('Attractors fade cells across the panel. Starburst foci place radial cells; Anisotropy stretches the distance used to shape them.'),
       slider('reliefAnisotropy', 'Anisotropy (0=round)', 0, 1, 0.05),
       slider('reliefAnisotropyAngle', 'Anisotropy Angle (deg)', 0, 180, 1),
       enumSelect('reliefAttractorMode', 'Mode', [['none', 'None'], ['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['radial', 'Radial'], ['point', 'Point (inverse)']]),
@@ -387,7 +387,7 @@ function buildReliefSections(): HTMLElement[] {
       enumSelect('reliefRadialMode', 'Radial Mode', [['rays', 'Rays'], ['rings', 'Rings'], ['spiral', 'Spiral']]),
     ], false, 'noise-only relief-controls'),
     buildSection('Base', [
-      note('Flat keeps one base height. Smooth Wave adds a broad wave beneath the cellular carve.'),
+      note('Flat stays level. Smooth Wave adds a broad wave beneath the cellular carve, raising and lowering the ridges as it crosses the panel.'),
       enumSelect('reliefBaseMode', 'Base', [['flat', 'Flat'], ['wave', 'Smooth Wave']]),
       slider('reliefBaseAmplitude', 'Base Wave Amplitude', 0, 2, 0.05),
       slider('reliefBaseFrequency', 'Base Wave Frequency', 0.02, 0.3, 0.01),
@@ -532,13 +532,13 @@ function buildDrapeSections(): HTMLElement[] {
   placeRow.style.display = 'flex';
   placeRow.style.gap = '6px';
   placeRow.style.margin = '6px 0';
-  const up = createElement('select') as HTMLSelectElement;
+  const up = createElement('select', 'select-input') as HTMLSelectElement;
   up.id = 'figureUploadUp';
   up.setAttribute('aria-label', 'Up axis of an uploaded mesh');
   up.add(new Option('Z up', 'z')); up.add(new Option('Y up', 'y'));
   up.value = figurePlacement.up;
   up.addEventListener('change', () => { figurePlacement.up = up.value === 'y' ? 'y' : 'z'; });
-  const turn = createElement('input') as HTMLInputElement;
+  const turn = createElement('input', 'num-input') as HTMLInputElement;
   turn.id = 'figureUploadTurn';
   turn.type = 'number'; turn.min = '-180'; turn.max = '180'; turn.step = '5';
   turn.value = String(figurePlacement.turnDeg);
@@ -754,6 +754,7 @@ function wireControls(): void {
       const v = readRangeValue(sl);
       (STATE as unknown as Record<string, unknown>)[key] = v;
       syncRange(sl, v);
+      if (key.startsWith('relief')) syncReliefControls();
 
       // Aspect ratio lock
       if (STATE.aspectLocked && STATE.depthMapAR && (key === 'meshX' || key === 'meshY')) {
@@ -812,6 +813,18 @@ function wireControls(): void {
     });
   });
 
+  const domed = document.getElementById('sl_reliefInvertProfile') as HTMLInputElement | null;
+  domed?.addEventListener('change', () => {
+    STATE.reliefInvertProfile = domed.checked ? 1 : 0;
+    STATE.activePreset = null;
+    STATE.activeProfile = null;
+    const preset = document.getElementById('selPreset') as HTMLSelectElement | null;
+    if (preset) preset.value = '';
+    document.querySelector('.preset-pill.active[data-profile]')?.classList.remove('active');
+    syncReliefControls();
+    debouncedGenerate('reliefInvertProfile', 'full');
+  });
+
   // Click value label to type exact number
   document.querySelectorAll<HTMLElement>('.control-label .val').forEach(valSpan => {
     const id = valSpan.id;
@@ -827,6 +840,7 @@ function wireControls(): void {
     const key = sel.dataset.key!;
     sel.addEventListener('change', () => {
       (STATE as unknown as Record<string, unknown>)[key] = sel.value;
+      if (key.startsWith('relief')) syncReliefControls();
       // Shading is view-only: swap the material, keep the mesh and the active preset.
       if (key === 'viewMaterial') {
         applySurfaceMaterial();
