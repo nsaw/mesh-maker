@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { DEFAULTS, CURRENT_PAYLOAD_VERSION } from '../src/state';
 import { presetState } from '../src/noise/presets';
 import { SimplexNoiseGen } from '../src/noise/generators';
+import { SiteGrid } from '../src/noise/site-grid';
 import { buildNoiseSurface, noiseSurfaceParams } from '../src/noise/surface';
 import { packNoiseSurface, unpackNoiseSurface } from '../src/noise/messages';
 import { copyReliefSites, editReliefSite, validateReliefSites } from '../src/noise/relief-sites';
@@ -51,6 +52,71 @@ assert.deepEqual(Array.from(erased.ids), Array.from(document.sites.ids).filter((
 const added = editReliefSite(erased, 12, 24, {kind:'add', x:0, y:0});
 assert.equal(added.ids.at(-1), document.sites.ids.at(-1)! + 1); assert.equal(added.pinned.at(-1), 0);
 assert.deepEqual(document.sites, roundtrip.sites, 'editing leaves its input untouched');
+
+// A valid small file must preflight within a generous process deadline even when sites
+// cluster near one corner. The old median-spacing index scanned empty buckets per pixel.
+const clusterBase = captureReliefProject(buildNoiseSurface(noiseSurfaceParams({
+  ...DEFAULTS, noiseType:'voronoi-relief', meshX:12, meshY:12, resolution:16,
+})));
+const clusteredProject = {...clusterBase, sites:{
+  xy:new Float64Array([0,0,0.000001,0,0,0.000001,12,12]),
+  ids:new Uint32Array([7,31,99,255]), pinned:new Uint8Array([0,1,0,1]), truncatedFrom:0,
+}};
+const preflightScript = `import {readFileSync} from 'node:fs';
+import {parseReliefProject,preflightReliefProject} from ${JSON.stringify(new URL('../src/relief-project.ts',import.meta.url).href)};
+const project=parseReliefProject(readFileSync(0,'utf8'));preflightReliefProject(project);
+process.stdout.write('accepted clustered project preflight passed');`;
+assert.equal(execFileSync(process.execPath,['--import','tsx','--input-type=module','--eval',preflightScript],{
+  input:encodeReliefProject(clusteredProject), encoding:'utf8', timeout:8000,
+}), 'accepted clustered project preflight passed');
+
+// Independent distance ordering covers clustered, sparse, collinear and coincident
+// authored populations. Bucket sizing must change only work, not arithmetic or ties.
+const layouts = [
+  clusteredProject.sites.xy,
+  new Float64Array([0,0,0.000001,0,0,0.000001,12,0,0,12,12,12,6,6]),
+  new Float64Array([0,6,0.000001,6,0.000002,6,6,6,12,6]),
+  new Float64Array([0,0,0,0,0.000001,0,0,0.000001,12,12]),
+];
+for (const xy of layouts) {
+  const sites = {xy, ids:Uint32Array.from({length:xy.length/2},(_,i)=>7+i*31),
+    pinned:Uint8Array.from({length:xy.length/2},(_,i)=>i%2), truncatedFrom:0};
+  const positions = Array.from(sites.ids,(_,i)=>({x:xy[i*2],y:xy[i*2+1]}));
+  const index = SiteGrid.fromSites(positions);
+  for (const [angle,scale] of [[0,1],[35,3]]) {
+    const cosA=Math.cos(angle*Math.PI/180),sinA=Math.sin(angle*Math.PI/180);
+    for (const [x,y] of [[0,0],[6,6],[12,12],[0,12],[12,0],[-12,24],[24,-12],[0.0000005,0]]) {
+      const ordered=positions.map((site,i)=>{
+        const dx=x-site.x,dy=y-site.y;
+        return {i,d:scale===1?Math.hypot(dx,dy):Math.hypot((dx*cosA+dy*sinA)*scale,-dx*sinA+dy*cosA)};
+      }).sort((a,b)=>a.d-b.d||a.i-b.i);
+      const actual=index.nearestFour(x,y,cosA,sinA,scale);
+      assert.deepEqual([actual.f1,actual.f2,actual.f3,actual.f4],ordered.slice(0,4).map(point=>point.d));
+      assert.deepEqual([actual.idx,actual.idx2,actual.idx3,actual.idx4],ordered.slice(0,4).map(point=>point.i));
+      const squared=positions.map((site,i)=>({i,d:(x-site.x)**2+(y-site.y)**2})).sort((a,b)=>a.d-b.d||a.i-b.i);
+      assert.equal(index.nearestOwner(x,y),squared[0].i);
+    }
+  }
+  const state={...clusterBase.params,reliefSites:sites,reliefAnisotropy:1.3,reliefAnisotropyAngle:35,distortion:0.8};
+  const sample=sampleReliefParamsFromState(16,16,12,12,state.seed,state);
+  const indexed=new VoronoiReliefGen(state.seed).sampleGridResult(sample);
+  assert.deepEqual(indexed.grid,VoronoiReliefGen.bruteForceForTest(sample));
+  assert.deepEqual(indexed.source.sites,sites,'sampling retains every authored coordinate, identity and pin');
+  const owner=reliefOwnerOracle(indexed.source),m=indexed.source.query.metric,w=indexed.source.query.warp;
+  const flow=new SimplexNoiseGen(w.seed);
+  for (const [x,y] of [[0,0],[6,6],[12,12],[0,12],[12,0],[-12,24],[24,-12]]) {
+    const qx=x+flow.noise(x*w.frequency,y*w.frequency)*w.amplitude;
+    const qy=y+flow.noise(x*w.frequency+31.7,y*w.frequency+17.3)*w.amplitude;
+    const nearest=positions.map((site,i)=>{
+      const dx=qx-site.x,dy=qy-site.y;
+      return {i,d:Math.hypot((dx*m.cosA+dy*m.sinA)*m.scale,-dx*m.sinA+dy*m.cosA)};
+    }).sort((a,b)=>a.d-b.d||a.i-b.i)[0];
+    assert.equal(owner(x,y),sites.ids[nearest.i]);
+  }
+  const relaxed=relaxReliefSites(sample,sites);
+  assert.deepEqual(relaxed.ids,sites.ids);assert.deepEqual(relaxed.pinned,sites.pinned);
+  sites.pinned.forEach((pin,i)=>{if(pin)assert.deepEqual(relaxed.xy.slice(i*2,i*2+2),xy.slice(i*2,i*2+2));});
+}
 
 // Full uint32 identity hashes, checked with independent integer arithmetic on a one-site floor.
 function hash(identity: number, seed: number): number {

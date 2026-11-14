@@ -12,6 +12,8 @@ The root object contains exactly `format`, `version`, `kind`, `generation`, `par
 
 Documents are limited to 1,000,000 encoded bytes and 4,194,304 generation nodes. A source beyond the node limit must use a smaller requested grid before saving this format. Approximate share links have a separate 1000-site policy and are not implemented by this core. Project files are lossless.
 
+Frozen-site queries bound bucket allocation and empty-bucket searches by the retained population, including tightly clustered, sparse, collinear and coincident coordinates. This changes indexing work without moving sites or changing distance arithmetic and lower-ID ties. Dynamic procedural placement retains its original spacing while its population grows.
+
 Published producer snapshots retain private arrays and return copies to readers. History retains its own detached documents, so editing a returned copy or transferring its buffers cannot mutate a checkpoint. One gesture creates one undo checkpoint; the history keeps at most 50. Cancel restores the preceding document and retires the intermediate revision. Undo, redo and accepted import receive fresh monotonic revisions.
 
 Import parses and validates into detached data, awaits a supplied asynchronous geometry preflight, then checks the captured revision before replacing source settings/sites in one history operation. Invalid, failed or superseded imports leave the active source and history unchanged. Browser callers must provide a worker preflight rather than run heavy generation on the main thread. `preflightReliefProject` is a synchronous Node helper for validation. Save captures both bytes and revision, and only a matching completion may clear dirty.
