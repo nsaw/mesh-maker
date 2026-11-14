@@ -105,6 +105,17 @@ export class NoiseGeneration {
     this.stop(NOISE_CHANGED);
     this.full = surface;
     this.error = null;
+    this.onBusy(false);
+  }
+
+  /** The synchronous adapter shares request and export authority with browser workers. */
+  failSync(params: NoiseSurfaceParams, message: string): void {
+    this.invalidate(params);
+    this.endGesture();
+    this.stop(NOISE_CHANGED);
+    this.full = null;
+    this.error = `Noise generation failed: ${message}`;
+    this.onBusy(false);
   }
 
   exportBlock(params: NoiseSurfaceParams): string | null {

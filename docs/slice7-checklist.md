@@ -7,7 +7,7 @@ Start: 318526e. Rollback uses a reviewed revert, preserving other work.
 - [x] Capture production-resolution migration fixtures after seed repair.
 - [ ] Remove redundant classes and shape fields, preserving fixture surfaces.
 - [ ] Add complete cellular distance search and controls.
-- [ ] Integrate the reviewed Slice 6 UI checkpoint.
+- [x] Integrate the reviewed Slice 6 UI checkpoint e2d9594.
 - [ ] Run finite local gates and normal commit hook.
 
 Kernel checkpoint: 3659938, captured before class substitution and curve folding.
@@ -31,3 +31,11 @@ The repaired seed intentionally changes relief warp and texture. No seed was tun
 Fixture capture at 3659938 uses `buildNoiseSurface(noiseSurfaceParams({...DEFAULTS,
 ...presetState(name), seed: 0, resolution: 400}))` for every scalar preset. The
 manifest records all request fields, dimensions and decompressed byte hashes.
+
+Integration preparation joins the complete-support relief sampler with the Worker and mobile
+parents. Synchronous failures now use the generation controller, preserving committed geometry
+and diagnostics while refusing stale exports. `npm run test:noise-worker` verifies that adapter
+and request ownership. The earlier fixed-site counterexample in `relief-support.spec.ts` still
+needs its original coordinates retained as a fixture after seed repair; this checkpoint is not
+release-ready. Scalar extraction hashes remain unchanged; the relief recapture receipt records
+the intentional sampler change before further cleanup.
