@@ -100,7 +100,6 @@ old artifacts embed the latest source. Keep the DLL branch separate.
 The builder uses `smooth_radius_in` for physical smoothing and supplies
 `relief_cut_depth_in` from the requested amplitude for relief slope calculations.
 
-
 ## Correctness rules specific to this tool
 
 - `@huggingface/transformers` is pinned to exactly `4.2.0`. 4.3.0 ships an onnxruntime wasm of

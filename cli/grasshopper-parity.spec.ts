@@ -2,14 +2,13 @@
  * Parity check for embedded GhPython scripts in the builder.
  * Run: npm run test:gh-parity  (or: npx tsx cli/grasshopper-parity.spec.ts)
  *
- * `grasshopper/builder/meshcraft_builder.py` embeds NOISE_SCRIPT and PRESETS_SCRIPT
+ * `grasshopper/builder/meshcraft_builder.py` embeds NOISE_SCRIPT, PRESETS_SCRIPT, SHAPE_SCRIPT and SMOOTH_SCRIPT
  * as triple-quoted Python literals. These are hand-maintained mirrors of the
  * canonical standalone component files in `grasshopper/components/`.
  *
  * This spec extracts the embedded literals and asserts they share an identical
- * algorithmic core with the standalone files (after stripping platform-specific
- * differences: leading shebang/header comments, script-end footer, and trailing
- * whitespace). Drift between the two paths has caused round-2 through round-5
+ * source with the standalone files after right-trimming lines and dropping
+ * blank lines. Headers and comments remain part of the comparison. Drift between the two paths has caused round-2 through round-5
  * review findings — this guard catches it before review.
  */
 
