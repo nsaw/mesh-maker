@@ -144,38 +144,59 @@ export function preflightReliefProject(project: ReliefProject): void {
 
 export interface ProjectSave { revision: number; text: string }
 /** Private retained copies cannot be detached or mutated by workers, UI readers or past callers. */
+interface ProjectCheckpoint { document: ReliefProject; pending: Partial<ReliefProjectParams> }
 export class ReliefProjectHistory {
   private document: ReliefProject;
-  private past: ReliefProject[] = [];
-  private future: ReliefProject[] = [];
-  private gesture: {before: ReliefProject; redo: ReliefProject[]} | null = null;
+  private layout: Partial<ReliefProjectParams> = {};
+  private past: ProjectCheckpoint[] = [];
+  private future: ProjectCheckpoint[] = [];
+  private gesture: {before: ProjectCheckpoint; redo: ProjectCheckpoint[]} | null = null;
   private saved: string | null;
   private epoch = 0;
+  private importSequence = 0;
   constructor(document: ReliefProject, saved = false) {
     this.document = copyReliefProject(document);
     this.saved = saved ? encodeReliefProject(this.document) : null;
   }
   get revision(): number { return this.epoch; }
   get current(): ReliefProject { return copyReliefProject(this.document); }
+  get pending(): Partial<ReliefProjectParams> { return {...this.layout}; }
   get dirty(): boolean { return this.saved !== encodeReliefProject(this.document); }
   get canUndo(): boolean { return this.past.length > 0; }
   get canRedo(): boolean { return this.future.length > 0; }
-  private checkpoint(before: ReliefProject): void { this.past.push(before); if (this.past.length > 50) this.past.shift(); this.future = []; }
-  replace(document: ReliefProject, expectedRevision = this.epoch): boolean {
+  private snapshot(): ProjectCheckpoint { return {document: this.document, pending: this.layout}; }
+  private restore(snapshot: ProjectCheckpoint): void { this.document = snapshot.document; this.layout = snapshot.pending; }
+  private key(snapshot = this.snapshot()): string { return encodeReliefProject(snapshot.document) + JSON.stringify(snapshot.pending); }
+  private checkpoint(before: ProjectCheckpoint): void { this.past.push(before); if (this.past.length > 50) this.past.shift(); this.future = []; }
+  replace(document: ReliefProject, expectedRevision = this.epoch, clearPending = false): boolean {
     const candidate = copyReliefProject(document);
     if (expectedRevision !== this.epoch) return false;
     if (this.gesture) throw new Error('Finish the current site gesture first');
-    this.checkpoint(this.document); this.document = candidate; this.epoch++;
-    return true;
+    this.checkpoint(this.snapshot()); this.document = candidate;
+    if (clearPending) this.layout = {};
+    this.epoch++; return true;
+  }
+  /** Pending controls and handle drags share the document's private immutable checkpoints. */
+  stage(patch: Partial<ReliefProjectParams>, replace = false): void {
+    const before = this.snapshot();
+    const next = replace ? patch : {...this.layout, ...patch};
+    this.layout = Object.freeze(Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b))
+      .filter(([key, value]) => !Object.is(value, this.document.params[key as keyof ReliefProjectParams]))));
+    if (this.key(before) === this.key()) { this.layout = before.pending; return; }
+    if (this.gesture) this.future = []; else this.checkpoint(before);
+    this.epoch++;
   }
   async open(text: string, preflight: (project: ReliefProject) => Promise<void>): Promise<boolean> {
-    const revision = this.epoch, candidate = parseReliefProject(text);
+    const sequence = ++this.importSequence, revision = this.epoch, candidate = parseReliefProject(text);
     await preflight(copyReliefProject(candidate));
-    return this.replace(candidate, revision);
+    if (sequence !== this.importSequence) return false;
+    const accepted = this.replace(candidate, revision, true);
+    if (accepted) this.markSaved(this.captureSave());
+    return accepted;
   }
   beginGesture(): void {
     if (this.gesture) throw new Error('A site gesture is already active');
-    this.gesture = {before: this.document, redo: this.future};
+    this.gesture = {before: this.snapshot(), redo: this.future};
   }
   updateGesture(document: ReliefProject): void {
     if (!this.gesture) throw new Error('No site gesture is active');
@@ -186,26 +207,26 @@ export class ReliefProjectHistory {
   commitGesture(): void {
     if (!this.gesture) throw new Error('No site gesture is active');
     const {before, redo} = this.gesture; this.gesture = null;
-    if (encodeReliefProject(before) !== encodeReliefProject(this.document)) this.checkpoint(before);
+    if (this.key(before) !== this.key()) this.checkpoint(before);
     else this.future = redo;
   }
   cancelGesture(): void {
     if (!this.gesture) return;
     const {before, redo} = this.gesture; this.gesture = null;
-    if (encodeReliefProject(before) !== encodeReliefProject(this.document)) { this.document = before; this.epoch++; }
+    if (this.key(before) !== this.key()) { this.restore(before); this.epoch++; }
     this.future = redo;
   }
   undo(): boolean {
     if (this.gesture) throw new Error('Finish the current site gesture first');
     const previous = this.past.pop();
     if (!previous) return false;
-    this.future.push(this.document); this.document = previous; this.epoch++; return true;
+    this.future.push(this.snapshot()); this.restore(previous); this.epoch++; return true;
   }
   redo(): boolean {
     if (this.gesture) throw new Error('Finish the current site gesture first');
     const next = this.future.pop();
     if (!next) return false;
-    this.past.push(this.document); this.document = next; this.epoch++; return true;
+    this.past.push(this.snapshot()); this.restore(next); this.epoch++; return true;
   }
   captureSave(): ProjectSave { return {revision: this.epoch, text: encodeReliefProject(this.document)}; }
   markSaved(save: ProjectSave): boolean {
