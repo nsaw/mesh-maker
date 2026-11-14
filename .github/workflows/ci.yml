@@ -84,7 +84,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
       - id: presets
         run: |
           presets=$(./node_modules/.bin/tsx cli/presets.spec.ts --list-exports)
@@ -106,7 +105,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
       - run: npm run test:presets:export -- "$PRESET_NAME"
         env:
           PRESET_NAME: ${{ matrix.preset }}
