@@ -31,6 +31,25 @@ export function getExportSurface(forToolpath = false): ExportSurface | string {
   return { z, cols, rows, meshX, meshY, diagonal: 'shortest', watertight: STATE.watertight };
 }
 
+/** A captured source owns export preparation and final delivery. Preview replacement is allowed
+ * only for noise while its same authoritative revision is being promoted to full resolution. */
+export function captureExportSource(): () => string | null {
+  const mode = STATE.mode, master = activeMaster(), image = STATE.depthMap, grid = STATE.vertices;
+  const watertight = STATE.watertight;
+  const params = noiseSurfaceParams(STATE);
+  const revision = mode === 'noise' ? noiseGeneration.invalidate(params) : 0;
+  const imageKey = (): string => JSON.stringify([STATE.meshX, STATE.meshY, STATE.baseThickness, STATE.resolution,
+    STATE.dmHeightScale, STATE.dmOffset, STATE.dmSmoothRadiusIn, STATE.dmBackgroundCutoff]);
+  const key = mode === 'noise' ? JSON.stringify(params) : imageKey();
+  return () => {
+    const same = STATE.mode === mode && activeMaster() === master && STATE.watertight === watertight
+      && (master ? !drapeCarvePending() : mode === 'noise'
+        ? noiseGeneration.isRevisionCurrent(revision) && JSON.stringify(noiseSurfaceParams(STATE)) === key
+        : STATE.depthMap === image && STATE.vertices === grid && imageKey() === key);
+    return same ? null : 'The export source changed. Export again for the current model.';
+  };
+}
+
 /** True when relief master `m` was not cut to the drape carve the controls show (STATE.drapeStock,
  *  STATE.drapeReliefDepth and STATE.drapeCarveWidth), within 1e-6 in. */
 export function masterOffCarve(m: ReliefMaster): boolean {

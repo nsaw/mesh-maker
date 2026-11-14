@@ -10,6 +10,8 @@ let _camera: THREE.PerspectiveCamera;
 let _surfaceMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhongMaterial> | null = null;
 let _wireLines: THREE.LineSegments | null = null;
 let _pointsObj: THREE.Points | null = null;
+let _wireMaterial: THREE.LineBasicMaterial | null = null;
+let _pointMaterial: THREE.PointsMaterial | null = null;
 /** Inputs for the lazily built wireframe and points of the current surface. */
 let _overlaySource: {
   positions: Float32Array; vertices: number[][]; cols: number; rows: number; zMin: number; zRange: number;
@@ -268,13 +270,13 @@ export function requestRender(): void {
 
 // --- Geometry ---
 
-function disposeGroup(obj: THREE.Object3D | null): void {
+function disposeGroup(obj: THREE.Object3D | null, keepMaterial = false): void {
   if (!obj || !_scene) return;
   _scene.remove(obj);
   obj.traverse(child => {
     if ('geometry' in child && child.geometry)
       (child.geometry as THREE.BufferGeometry).dispose();
-    if ('material' in child && child.material) {
+    if (!keepMaterial && 'material' in child && child.material) {
       const mat = child.material;
       if (Array.isArray(mat)) mat.forEach(m => m.dispose());
       else (mat as THREE.Material).dispose();
@@ -333,8 +335,8 @@ function buildSurface(
   // Geometry changes do not change shading. Keep the material's cached GPU program alive.
   const material = _surfaceMesh?.material;
   if (_surfaceMesh) { _scene.remove(_surfaceMesh); _surfaceMesh.geometry.dispose(); _surfaceMesh = null; }
-  disposeGroup(_wireLines); _wireLines = null;
-  disposeGroup(_pointsObj); _pointsObj = null;
+  disposeGroup(_wireLines, true); _wireLines = null;
+  disposeGroup(_pointsObj, true); _pointsObj = null;
 
   const positions = new Float32Array(rows * cols * 3);
   const uvs = new Float32Array(rows * cols * 2);
@@ -432,7 +434,7 @@ function ensureWireframe(): void {
   const wGeo = new THREE.BufferGeometry();
   wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
   wGeo.setAttribute('color', new THREE.BufferAttribute(wCol, 3));
-  _wireLines = new THREE.LineSegments(wGeo, new THREE.LineBasicMaterial({
+  _wireLines = new THREE.LineSegments(wGeo, _wireMaterial ??= new THREE.LineBasicMaterial({
     vertexColors: true, transparent: true, opacity: 0.7,
   }));
   _scene.add(_wireLines);
@@ -442,7 +444,7 @@ function ensurePoints(): void {
   if (_pointsObj || !_overlaySource) return;
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(_overlaySource.positions.slice(), 3));
-  _pointsObj = new THREE.Points(pGeo, new THREE.PointsMaterial({
+  _pointsObj = new THREE.Points(pGeo, _pointMaterial ??= new THREE.PointsMaterial({
     size: 2, sizeAttenuation: false, color: 0x4eaaff, transparent: true, opacity: 0.8,
   }));
   _scene.add(_pointsObj);
@@ -561,8 +563,10 @@ export function renderViewport(): void {
       buildEnclosure(STATE.vertices, STATE.cols, STATE.rows, STATE.meshX, STATE.meshY);
     } else {
       disposeGroup(_surfaceMesh); _surfaceMesh = null;
-      disposeGroup(_wireLines); _wireLines = null;
-      disposeGroup(_pointsObj); _pointsObj = null;
+      disposeGroup(_wireLines, true); _wireLines = null;
+      disposeGroup(_pointsObj, true); _pointsObj = null;
+      _wireMaterial?.dispose(); _wireMaterial = null;
+      _pointMaterial?.dispose(); _pointMaterial = null;
       disposeEnclosure();
       _overlaySource = null;
     }

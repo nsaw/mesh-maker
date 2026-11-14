@@ -1,8 +1,8 @@
 import { ensureFullNoiseSurface } from './mesh';
-import { STATE, activeMaster } from './state';
+import { STATE } from './state';
 import { showToast } from './toast';
 import { doSBPExport } from './sbp-export';
-import { getExportSurface } from './export-surface';
+import { captureExportSource, getExportSurface } from './export-surface';
 import { buildIndexedMesh, writeAsciiSTL, writeBinarySTL, writeOBJ } from './mesh-writer';
 import type { ExportSurface, IndexedMesh } from './mesh-writer';
 
@@ -177,25 +177,23 @@ async function _doExportInner(): Promise<void> {
   const filename = STATE.filename;
   const binary = STATE.binary;
   const pointCloud = STATE.export3dmAsPointCloud;
-  const sourceMode = STATE.mode;
-  const sourceMaster = activeMaster();
 
   if (fmt === 'sbp') {
     await doSBPExport();
     return;
   }
 
+  const source = captureExportSource();
   const blocked = await ensureFullNoiseSurface();
-  if (blocked || STATE.mode !== sourceMode || activeMaster() !== sourceMaster) {
-    showToast(blocked ?? 'The export source changed. Export again.', 6000); return;
-  }
+  const refusal = blocked ?? source();
+  if (refusal) { showToast(refusal, 6000); return; }
   const surface = getExportSurface();
   if (typeof surface === 'string') { showToast(surface, 6000); return; }
 
   if (fmt === 'heightmap') {
     const blob = await exportHeightmapPNG(surface);
     if (!blob) { showToast('Heightmap export failed'); return; }
-    triggerDownload(blob, `${filename}_heightmap.png`);
+    downloadCurrentSource(blob, `${filename}_heightmap.png`, source);
     return;
   }
 
@@ -229,8 +227,16 @@ async function _doExportInner(): Promise<void> {
     return;
   }
 
-  triggerDownload(blob, `${filename}.${ext}`);
+  if (!downloadCurrentSource(blob, `${filename}.${ext}`, source)) return;
   if (fmt === '3dm' && ext === '3dm') showToast('3DM exported!');
+}
+
+/** Every asynchronous surface encoder revalidates the same captured source at delivery. */
+export function downloadCurrentSource(blob: Blob, filename: string, source: () => string | null): boolean {
+  const refusal = source();
+  if (refusal) { showToast(refusal, 6000); return false; }
+  triggerDownload(blob, filename);
+  return true;
 }
 
 export function triggerDownload(blob: Blob, filename: string): void {

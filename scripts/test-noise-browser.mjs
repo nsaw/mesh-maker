@@ -69,7 +69,7 @@ try {
           this.entry = { id: input.requestId, at: performance.now(), params: input.params, terminated: false };
           window.noiseProbe.requests.push(this.entry);
           if (window.noiseProbe.hold) return;
-          if (window.noiseProbe.failNext) {
+          if (window.noiseProbe.failNext && input.params.resolution === 400) {
             window.noiseProbe.failNext = false;
             setTimeout(() => this.dispatchEvent(new ErrorEvent('error', { message: 'Injected noise worker failure', cancelable: true })), 10);
             return;
@@ -157,6 +157,21 @@ try {
   await page.mouse.up();
   await waitFull();
   process.stdout.write(`sustained previews ${receipt.sustainedPreviews}\n`);
+  const rapid = await page.evaluate(async () => {
+    const input = document.getElementById('sl_reliefJitter');
+    const start = performance.now();
+    input.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 19 }));
+    await new Promise(resolve => { let i = 0; const timer = setInterval(() => {
+      input.value = String(0.1 + (i % 15) * 0.05); input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (++i === 160) { clearInterval(timer); resolve(); }
+    }, 8); });
+    const during = window.noiseProbe.results.filter(result => result.at > start && result.cols === 120).length;
+    input.dispatchEvent(new PointerEvent('pointerup', { pointerId: 19 }));
+    return during;
+  });
+  assert(rapid > 0, '8ms sustained inputs must produce previews before release');
+  receipt.highRatePreviews = rapid;
+  await waitFull();
   const baseline = await page.evaluate(() => window.noiseProbe.requests.at(-1).id);
   // Hold a gesture open so previews never initiate a full request until its release.
   await page.locator('#sl_reliefJitter').dispatchEvent('pointerdown', { pointerId: 7 });
@@ -264,7 +279,21 @@ try {
   const count = await page.evaluate(() => window.noiseProbe.requests.length);
   await setRange('orbit', 99); await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => window.noiseProbe.requests.length), count);
-  for (const view of ['wireframe', 'both', 'points', 'solid']) await page.locator(`[data-view="${view}"]`).click();
+  for (const view of ['wireframe', 'both', 'points', 'solid']) {
+    await page.locator(`[data-view="${view}"]`).click();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const before = await page.evaluate(() => ({ deleted: window.renderProbe.deletedPrograms, id: window.noiseProbe.requests.at(-1).id }));
+    await setRange('reliefJitter', view === 'wireframe' || view === 'points' ? 0.65 : 0.7, 'change');
+    await waitFull(before.id);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(() => window.renderProbe.deletedPrograms), before.deleted, `${view} regeneration retains overlay programs`);
+  }
+  const beforeClear = await page.evaluate(() => window.renderProbe.deletedPrograms);
+  await page.locator('[data-mode="depthmap"]').click();
+  await page.waitForFunction(() => !document.getElementById('genOverlay').classList.contains('visible'));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert(await page.evaluate(() => window.renderProbe.deletedPrograms) > beforeClear, 'clearing the source disposes retained programs');
+  await page.locator('[data-mode="noise"]').click(); await waitFull();
   const requestCountBeforeShading = await page.evaluate(() => window.noiseProbe.requests.length);
   await page.locator('#sl_viewMaterial').selectOption('neutral');
   await page.locator('#sl_viewMaterial').selectOption('elevation');

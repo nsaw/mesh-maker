@@ -181,5 +181,6 @@ export function debouncedGenerate(key: string, quality: GenerationQuality = 'ful
     updateDimsOverlay();
   }
   clearGenerationTimer();
-  genTimer = setTimeout(() => { genTimer = null; requestMesh(quality); }, quality === 'preview' ? 16 : 60);
+  if (quality === 'preview' && STATE.mode === 'noise') { requestMesh(quality); return; }
+  genTimer = setTimeout(() => { genTimer = null; requestMesh(quality); }, 60);
 }
