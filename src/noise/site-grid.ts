@@ -13,6 +13,8 @@ export class SiteGrid {
   private readonly minX: number;
   private readonly minY: number;
   private readonly spacing: number;
+  private readonly planes = new Map<number, readonly [number, number, number]>();
+  private planeMetric: readonly [number, number, number] = [NaN, NaN, NaN];
 
   constructor(
     private readonly sites: readonly GridSite[],
@@ -61,6 +63,7 @@ export class SiteGrid {
   }
 
   add(index: number): void {
+    this.planes.clear();
     const site = this.sites[index];
     const key = this.row(site.y) * this.columns + this.column(site.x);
     (this.buckets[key] ??= []).push(index);
@@ -113,19 +116,32 @@ export class SiteGrid {
 
   /** Relative coordinates avoid cancellation between rounded radial distances. */
   bisectorDistance(x: number, y: number, owner: number, index: number, cosA = 1, sinA = 0, scale = 1): number {
-    let dx = this.sites[index].x - this.sites[owner].x;
-    let dy = this.sites[index].y - this.sites[owner].y;
+    if (cosA !== this.planeMetric[0] || sinA !== this.planeMetric[1] || scale !== this.planeMetric[2]) {
+      this.planes.clear();
+      this.planeMetric = [cosA, sinA, scale];
+    }
+    const key = owner * this.sites.length + index;
+    let plane = this.planes.get(key);
+    if (!plane) {
+      let dx = this.sites[index].x - this.sites[owner].x;
+      let dy = this.sites[index].y - this.sites[owner].y;
+      if (scale > 1.0001) {
+        const sx = (dx * cosA + dy * sinA) * scale;
+        dy = -dx * sinA + dy * cosA; dx = sx;
+      }
+      const separation = Math.hypot(dx, dy);
+      plane = separation === 0 ? [Infinity, 0, 0] : [separation / 2, dx / separation, dy / separation];
+      // The cache changes work only. Excess pairs still use the same complete query.
+      if (this.planes.size < 65_536) this.planes.set(key, plane);
+    }
+    // Only identical positions have no separating plane. Their IDs still own field weights.
+    if (plane[0] === Infinity) return Infinity;
     let qx = x - this.sites[owner].x, qy = y - this.sites[owner].y;
     if (scale > 1.0001) {
-      const sx = (dx * cosA + dy * sinA) * scale;
-      dy = -dx * sinA + dy * cosA; dx = sx;
       const tx = (qx * cosA + qy * sinA) * scale;
       qy = -qx * sinA + qy * cosA; qx = tx;
     }
-    const separation = Math.hypot(dx, dy);
-    // Only identical positions have no separating plane. Their IDs still own field weights.
-    if (separation === 0) return Infinity;
-    return Math.max(0, separation / 2 - qx * (dx / separation) - qy * (dy / separation));
+    return Math.max(0, plane[0] - qx * plane[1] - qy * plane[2]);
   }
 
   /** Exact capped bisector minimum. In the stretched Euclidean metric,
