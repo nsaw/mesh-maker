@@ -67,6 +67,8 @@ export function updateStats(): void {
   for (const [label, value] of statData) {
     const row = document.createElement('div');
     row.className = 'stat-row';
+    if (label === 'Gen time' || label === 'Est. size') row.classList.add('stat-secondary');
+    if (label === 'Cells capped') { row.classList.add('stat-diagnostic'); row.setAttribute('role', 'status'); }
     const labelSpan = document.createElement('span');
     labelSpan.textContent = label;
     const valSpan = document.createElement('span');
@@ -79,7 +81,7 @@ export function updateStats(): void {
 
   if (STATE.resolution > 600) {
     const warnRow = document.createElement('div');
-    warnRow.className = 'stat-row';
+    warnRow.className = 'stat-row stat-diagnostic';
     const warnLabel = document.createElement('span');
     warnLabel.textContent = 'Note';
     const warnVal = document.createElement('span');

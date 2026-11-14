@@ -1,3 +1,4 @@
+import { verifyPresentationHistory, verifyVisibleSiteCap } from './presentation-regressions.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -95,6 +96,15 @@ try {
   const receipts = [];
   const output = process.env.MESHCRAFT_SCREENSHOTS;
   if (output) await mkdir(output, { recursive: true });
+  const historyContext = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true });
+  const history = await historyContext.newPage();
+  await history.route(/^https:\/\//, route => route.abort());
+  await history.goto(origin);
+  await history.waitForSelector('#selPreset', { state: 'attached' });
+  await verifyPresentationHistory(history);
+  await verifyVisibleSiteCap(history);
+  await historyContext.close();
+  process.stdout.write('PASS task/mode breakpoint history, content clamps and visible site cap\n');
   // An Export opened before the first source arrives must not redefine the initial camera.
   const earlyContext = await browser.newContext({ viewport: { width: 390, height: 664 }, acceptDownloads: true });
   const early = await earlyContext.newPage();
@@ -322,7 +332,7 @@ try {
         const dimensions = await page.locator('#shapePane input[data-key]').evaluateAll(inputs => Object.fromEntries(inputs.map(input => [input.dataset.key, Number(input.dataset.value)])));
         await fit(page);
         await checkProjectedFit(page, { x: dimensions.meshX, y: dimensions.meshY, stock: dimensions.baseThickness });
-        if (output) await page.screenshot({ path: `${output}/${width}-${mode}-fit.png` });
+        if (output) { await page.locator('#toast').waitFor({ state: 'hidden' }); await page.screenshot({ path: `${output}/${width}-${mode}-fit.png` }); }
         await pane(page, 'generator');
       }
       await page.locator('#generatorPane .section').evaluateAll(sections => sections.forEach(section => section.classList.remove('collapsed')));

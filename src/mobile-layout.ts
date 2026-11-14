@@ -85,8 +85,10 @@ export function revealSceneForFit(fit: () => void): void {
 }
 
 function layoutSheet(height = snapHeight(snap)): void {
+  if (document.body.dataset.mobileLayout !== String(mobile())) return;
   syncMobilePanes();
   const viewport = window.visualViewport;
+  document.documentElement.style.setProperty('--app-width', `${viewport?.width ?? innerWidth}px`);
   document.documentElement.style.setProperty('--app-height', `${viewport?.height ?? innerHeight}px`);
   document.documentElement.style.setProperty('--app-top', `${viewport?.offsetTop ?? 0}px`);
   document.documentElement.style.setProperty('--sheet-height', `${height}px`);
@@ -180,6 +182,7 @@ export function setupMobileLayout(): void {
   const breakpoint = (): void => {
     const focus = captureSidebarView();
     const focused = document.activeElement;
+    const preserveFocus = focus || focused instanceof HTMLElement && exportBar.contains(focused);
     if (mobile()) {
       if (!document.getElementById('sponsorsPane')!.hidden) active = 'sponsors';
       else if (focused instanceof HTMLElement) {
@@ -192,12 +195,14 @@ export function setupMobileLayout(): void {
         }
       }
     }
+    document.body.dataset.mobileLayout = String(mobile());
     if (mobile()) document.getElementById('mobileExportHost')!.append(exportBar);
     else exportHome.append(exportBar);
     closeOverflow();
     syncMobilePanes();
     layoutSheet();
-    restoreSidebarView(focus);
+    restoreSidebarView(false);
+    if (preserveFocus && focused instanceof HTMLElement && focused.isConnected && focused.offsetParent !== null) focused.focus({ preventScroll: true });
   };
   media.addEventListener('change', breakpoint);
   window.addEventListener('resize', () => layoutSheet());

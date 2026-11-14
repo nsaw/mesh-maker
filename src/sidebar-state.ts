@@ -9,7 +9,7 @@ let activePane: Pane = 'controls';
 const views = new Map<string, PaneView>();
 function currentView(): PaneView {
   const task = document.getElementById('controlsPane')?.dataset.activeTask ?? 'shape';
-  const key = activePane === 'controls' && window.matchMedia('(max-width: 900px)').matches ? task : activePane;
+  const key = document.body.dataset.mobileLayout === 'true' ? `mobile:${activePane === 'controls' ? task : activePane}` : activePane;
   let view = views.get(key);
   if (!view) { view = { scrollTop: 0, focusId: null }; views.set(key, view); }
   return view;
@@ -25,6 +25,7 @@ export function captureSidebarView(completedEdit?: KeyboardEvent): boolean {
     observedSidebars.add(sidebar);
     sidebar.addEventListener('focusin', () => { captureSidebarView(); });
     sidebar.addEventListener('input', () => { captureSidebarView(); });
+    sidebar.addEventListener('scroll', () => { currentView().scrollTop = sidebar.scrollTop; }, { passive: true });
     sidebar.addEventListener('keydown', event => { captureSidebarView(event); });
   }
   const view = currentView();
