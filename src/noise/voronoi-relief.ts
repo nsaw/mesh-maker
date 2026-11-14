@@ -178,15 +178,19 @@ export interface ReliefSampleResult {
   crestClipStatus: ReliefCrestClipStatus;
 }
 
-/** Select uniformly while retaining original site order for cell hashes and polar pinning. */
-function representativeSubset(sites: Site[], limit: number, rand: () => number): Site[] {
-  if (sites.length <= limit) return sites;
-  const indices = sites.map((_, i) => i);
-  for (let i = 0; i < limit; i++) {
-    const chosen = i + Math.floor(rand() * (indices.length - i));
-    [indices[i], indices[chosen]] = [indices[chosen], indices[i]];
+/** Select once across the full candidate population, preserving required focal nuclei
+ * and original order. Cartesian candidates remain a prefix for Lloyd pinning. */
+function representativeIndices(length: number, limit: number, rand: () => number, retained: readonly number[] = []): number[] {
+  const required = new Set(retained);
+  const indices = Array.from({length}, (_, i) => i);
+  if (length <= limit) return indices;
+  const available = indices.filter(i => !required.has(i));
+  const count = limit - required.size;
+  for (let i = 0; i < count; i++) {
+    const chosen = i + Math.floor(rand() * (available.length - i));
+    [available[i], available[chosen]] = [available[chosen], available[i]];
   }
-  return indices.slice(0, limit).sort((a, b) => a - b).map(i => sites[i]);
+  return [...retained, ...available.slice(0, count)].sort((a, b) => a - b);
 }
 
 /** smoothstep(edge0, edge1, x) clamped — standard GLSL semantics. */
@@ -273,6 +277,35 @@ function makeWarpFn(
   ];
 }
 
+/** Bound both candidate loops before grid sizing or allocation, even without foci.
+ * Cartesian cells attempt at most LOCAL_DENSITY_MAX sites each. The polar estimate
+ * bounds every ring by its shortest gap and largest possible sector count. Required
+ * nuclei add at most three attempts. Refuse explicitly rather than biasing the cap. */
+function checkSiteWork(fociCount: number, zoneR: number, cellSize: number,
+  radialStrength: number, radialGrow: number, meshX: number, meshY: number): void {
+  const refuse = (): never => { throw new RangeError('Relief site enumeration exceeds supported work budget'); };
+  if (![zoneR, cellSize, meshX, meshY].every(Number.isFinite)
+    || meshX <= 0 || meshY <= 0 || cellSize <= 0) refuse();
+  const budget = 5_000_000;
+  const spacing = Math.max(0.2, cellSize);
+  const xCells = meshX / spacing, yCells = meshY / spacing;
+  if (![xCells, yCells].every(Number.isFinite) || xCells > budget || yCells > budget) refuse();
+  let work = Math.max(2, Math.ceil(xCells) + 1) * Math.max(2, Math.ceil(yCells) + 1) * LOCAL_DENSITY_MAX;
+  if (!Number.isFinite(work) || work > budget) refuse();
+  if (fociCount > 0) {
+    const pitch = Math.max(0.3, cellSize * POLAR_TANGENTIAL_PITCH_CELLS
+      * (1 + 0.5 * Math.max(0, Math.min(2, radialGrow > 1 ? 1 : radialGrow))));
+    const ringBound = zoneR / (pitch * 0.8);
+    if (!Number.isFinite(ringBound) || ringBound > budget) refuse();
+    const rings = Math.ceil(ringBound) + 1;
+    const maxGap = pitch * (1 + radialStrength) * (1 + 0.1 * rings);
+    const sectorBound = 2 * Math.PI * (zoneR + maxGap * 0.5) / pitch;
+    if (!Number.isFinite(sectorBound) || sectorBound > budget) refuse();
+    work += fociCount * (1 + rings * Math.max(4, Math.ceil(sectorBound)));
+  }
+  if (!Number.isFinite(work) || work > budget) refuse();
+}
+
 /** Starburst polar site lattices (v16.2). Around each focus: a nucleus site plus jittered
  *  concentric rings whose RADIAL gap is `(1 + radialStrength)` × the tangential pitch —
  *  the Voronoi cells of that lattice are radially elongated petals fanning out of the
@@ -293,7 +326,8 @@ function generatePolarSites(
   meshX: number,
   meshY: number,
   sites: Site[],
-): void {
+): number[] {
+  const nuclei: number[] = [];
   // v20 fan regime (radialGrow > 1): the lattice pitch stops growing with grow (more
   // sectors survive), the sector COUNT locks across rings so sector boundaries align
   // into long radially-converging creases, angular jitter is damped, and dropout is
@@ -304,8 +338,8 @@ function generatePolarSites(
   const elong = 1 + Math.max(0, Math.min(4, radialStrength));
   const margin = Math.max(0.2, cellSize);
   for (let k = 0; k < fociPhys.length; k++) {
-    if (sites.length >= SITE_COUNT_MAX) break;
     const cp = fociPhys[k];
+    nuclei.push(sites.length);
     // Nucleus site — the small calm cell at the node the reference shows.
     sites.push({
       x: Math.max(0, Math.min(meshX, cp.x + (rand() - 0.5) * 0.2 * pitchT)),
@@ -316,7 +350,7 @@ function generatePolarSites(
     let r = pitchT * 0.75;
     let ring = 0;
     let sectorsLocked = 0;
-    while (r < zoneR && sites.length < SITE_COUNT_MAX) {
+    while (r < zoneR) {
       const gap = mode === 'rings'
         ? pitchT * 0.8
         : pitchT * elong * (1 + 0.1 * ring);
@@ -328,7 +362,6 @@ function generatePolarSites(
       if (fan && sectorsLocked === 0) sectorsLocked = sectors;
       const spiralOff = mode === 'spiral' ? ring * 0.381966 * 2 * Math.PI : 0;
       for (let s = 0; s < sectors; s++) {
-        if (sites.length >= SITE_COUNT_MAX) break;
         // v17 sector dropout — deletes random spokes so fans read as discovered, not
         // generated (critique: radial systems too visibly algorithmic).
         if (rand() < (fan ? 0.1 : 0.25) * jitterAmt) continue;
@@ -349,6 +382,7 @@ function generatePolarSites(
       ring++;
     }
   }
+  return nuclei;
 }
 
 /** Generate a roughly-uniform jittered grid of sites, density modulated by the attractor
@@ -363,7 +397,7 @@ function generateSites(
   exclusionR: number,
   suppressGen: SimplexNoiseGen | null,
   bruteForce: boolean,
-): { sites: Site[]; truncatedFrom: number } {
+): Site[] {
   const { meshX, meshY, cellSize, jitter } = p;
   const baseSpacing = Math.max(0.2, cellSize);
   const nx = Math.max(2, Math.ceil(meshX / baseSpacing) + 1);
@@ -477,8 +511,7 @@ function generateSites(
     }
     sites.push({ x: rx, y: ry, radius: 0 });
   }
-  return { sites: representativeSubset(sites, SITE_COUNT_MAX, rand),
-    truncatedFrom: sites.length > SITE_COUNT_MAX ? sites.length : 0 };
+  return sites;
 }
 
 /** One pass of Lloyd relaxation — moves each site toward the centroid of its assigned
@@ -637,7 +670,21 @@ export class VoronoiReliefGen implements ReliefGenerator {
     return result;
   }
 
-  private sample(p: ReliefSampleParams, bruteForce: boolean, captureSites?: (sites: readonly Site[]) => void): ReliefSampleResult {
+  /** Raw layout oracle for cap population tests; production always applies the shared cap. */
+  static candidatesForTest(p: ReliefSampleParams, bruteForce: boolean): {
+    sites: Array<{x: number; y: number}>; cartesianCount: number; nuclei: number[];
+  } {
+    const result = {sites: [] as Array<{x: number; y: number}>, cartesianCount: 0, nuclei: [] as number[]};
+    new VoronoiReliefGen(p.seed).sample(p, bruteForce, undefined, (sites, cartesianCount, nuclei) => {
+      result.sites = sites.map(s => ({x: s.x, y: s.y}));
+      result.cartesianCount = cartesianCount;
+      result.nuclei = [...nuclei];
+    });
+    return result;
+  }
+
+  private sample(p: ReliefSampleParams, bruteForce: boolean, captureSites?: (sites: readonly Site[]) => void,
+    captureCandidates?: (sites: readonly Site[], cartesianCount: number, nuclei: readonly number[]) => void): ReliefSampleResult {
     const seed = (p.seed ?? this.fallbackSeed) >>> 0;
     const rand = mulberry32(seed);
     // Base wave field (v16 superposition term). Re-seeded per call so same p.seed → same
@@ -705,33 +752,25 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const suppressGen = Number.isFinite(p.depthVariation) && p.depthVariation > 0
       ? new SimplexNoiseGen(seed + WAVE_GEN_SEED_OFFSET + 103)
       : null;
-    const generated = generateSites(
+    checkSiteWork(fociPhys.length, zoneR, p.cellSize,
+      radialStrength, radialGrow, p.meshX, p.meshY);
+    let sites = generateSites(
       p, rand, densityNoiseGen,
       starburstActive ? fociPhys : [],
       starburstActive ? zoneR * POLAR_EXCLUSION_FRACTION : 0,
       suppressGen, bruteForce,
     );
-    let sites = generated.sites;
-    let truncatedFrom = generated.truncatedFrom;
-    let cartesianCount = sites.length;
-    if (starburstActive) {
-      // Polar sites must survive the global cap — if Cartesian generation already
-      // consumed SITE_COUNT_MAX, the exclusion discs would otherwise become empty
-      // craters. Generate into a scratch array, then select representative Cartesian sites to
-      // reserve capacity (Cartesian-first ordering is what pinnedFrom relies on).
-      const polar: Site[] = [];
-      generatePolarSites(
-        fociPhys, zoneR, Math.max(0.2, p.cellSize), radialStrength, radialGrow,
-        radialWarpAmt, p.radialMode, rand, p.meshX, p.meshY, polar,
-      );
-      const budget = Math.max(0, SITE_COUNT_MAX - polar.length);
-      if (sites.length > budget) {
-        truncatedFrom = Math.max(truncatedFrom, sites.length) + polar.length;
-        sites = representativeSubset(sites, budget, rand);
-      } else if (truncatedFrom) truncatedFrom += polar.length;
-      cartesianCount = sites.length;
-      for (const s of polar) sites.push(s);
-    }
+    const originalCartesianCount = sites.length;
+    const nuclei = starburstActive ? generatePolarSites(
+      fociPhys, zoneR, Math.max(0.2, p.cellSize), radialStrength, radialGrow,
+      radialWarpAmt, p.radialMode, rand, p.meshX, p.meshY, sites,
+    ) : [];
+    captureCandidates?.(sites, originalCartesianCount, nuclei);
+    const candidateCount = sites.length;
+    const selected = representativeIndices(candidateCount, SITE_COUNT_MAX, rand, nuclei);
+    sites = selected.map(i => sites[i]);
+    const cartesianCount = selected.filter(i => i < originalCartesianCount).length;
+    const truncatedFrom = candidateCount > sites.length ? candidateCount : 0;
     if (sites.length === 0) {
       const empty: number[][] = [];
       for (let j = 0; j < p.rows; j++) empty.push(new Array(p.cols).fill(0));
@@ -1378,6 +1417,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
 /** Test oracle retains the original nearest, placement and Lloyd scan loops. */
 export const __bruteForceForTest = VoronoiReliefGen.bruteForceForTest;
 export const __sitesForTest = VoronoiReliefGen.sitesForTest;
+export const __siteCandidatesForTest = VoronoiReliefGen.candidatesForTest;
 
 export function sampleReliefParamsFromState(
   cols: number,
