@@ -15,6 +15,12 @@ export class SimplexNoiseGen implements NoiseGenerator {
     for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
   }
 
+  /** Copied kernel data binds geometry certificates to this runtime's actual noise field. */
+  describeKernel(): Readonly<{ implementation: string; perm: readonly number[]; grad2: readonly (readonly [number,number])[] }> {
+    return Object.freeze({implementation: 'meshcraft-simplex2-sine-table-v1', perm: Object.freeze([...this.perm]),
+      grad2: Object.freeze(this.grad3.map(g => Object.freeze([g[0],g[1]] as const)))});
+  }
+
   private _sr(s: number): number { const x = Math.sin(s) * 10000; return x - Math.floor(x); }
   private _dot(g: number[], x: number, y: number): number { return g[0] * x + g[1] * y; }
 
