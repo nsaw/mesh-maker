@@ -341,11 +341,14 @@ class _SiteGrid(object):
                     dx = self.sites[index][0] - x
                     dy = self.sites[index][1] - y
                     d = dx * dx + dy * dy
+                    # The optional cap admits candidates by the legacy strict Float
+                    # predicate. Exact ranking applies only after this eligibility test.
+                    if not d < distance_limit:
+                        continue
                     if not have_owner:
-                        if d < distance_limit:
-                            best_d = d
-                            best = index
-                            have_owner = True
+                        best_d = d
+                        best = index
+                        have_owner = True
                     elif precedes(index, best, d, best_d):
                         best_d = d
                         best = index
