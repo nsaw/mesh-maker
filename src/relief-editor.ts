@@ -37,9 +37,9 @@ export class ReliefEditor {
   pendingValue(key: keyof ReliefProjectParams): ReliefProjectParams[typeof key] | undefined { return this.history?.pending[key]; }
   private changed(): void { this.epoch++; this.importSequence++; this.jobs.cancel(); this.busy = false; this.onChange(); }
   navigation(): void { this.cancelGesture(); this.changed(); }
-  freeze(source: NonNullable<NoiseSurface['reliefSource']>): void {
+  freeze(source: NonNullable<NoiseSurface['reliefSource']>, saved = false): void {
     if (this.history) return;
-    this.history = new ReliefProjectHistory(captureReliefSourceProject(source));
+    this.history = new ReliefProjectHistory(captureReliefSourceProject(source), saved);
     this.changed();
   }
   stage(patch: Partial<ReliefProjectParams>): void {

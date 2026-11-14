@@ -153,7 +153,7 @@ export function syncCellEditor(): void {
   }
   const status = document.getElementById('cellEditorStatus');
   if (status) status.textContent = reliefEditor.running ? 'Preparing cells in Worker. Current project kept until complete.' : project
-    ? `${project.sites.ids.length} frozen cells. ${reliefEditor.dirty ? 'Unsaved changes.' : 'Saved.'}${reliefEditor.hasPending ? ' Layout changes pending. Apply replaces cell positions.' : ''}`
+    ? `${project.sites.ids.length} frozen cells. ${reliefEditor.dirty ? 'Unsaved changes.' : 'No unsaved source changes.'}${reliefEditor.hasPending ? ' Layout changes pending. Apply replaces cell positions.' : ''}`
     : 'Freeze the completed full-resolution cells to edit their positions.';
   for (const [id, disabled] of Object.entries({btnFreezeCells: active || reliefEditor.running, btnCellUndo: !active || !reliefEditor.canUndo,
     btnCellRedo: !active || !reliefEditor.canRedo, btnCellRelax: !active || reliefEditor.hasPending || reliefEditor.running,
@@ -194,7 +194,7 @@ export function setupCellEditor(): void {
     syncCellEditor(); editorChanged();
   };
   noiseGeneration.subscribeFullRelief(source => {
-    if (STATE.mode === 'noise' && STATE.reliefSites !== null && !reliefEditor.current) reliefEditor.freeze(source);
+    if (STATE.mode === 'noise' && STATE.reliefSites !== null && !reliefEditor.current) reliefEditor.freeze(source, true);
   });
   window.addEventListener('beforeunload', event => { if (reliefEditor.dirty || reliefEditor.hasPending) { event.preventDefault(); event.returnValue = ''; } });
 }

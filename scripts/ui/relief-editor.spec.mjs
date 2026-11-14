@@ -16,6 +16,7 @@ async function download(page, button) {
 }
 const save = async page => JSON.parse((await download(page, '#btnSaveProject')).toString());
 async function dxf(page) { await page.click('[data-fmt="dxf"]'); const text = await download(page, '#btnExport'); await page.click('[data-fmt="stl"]'); return text; }
+const unloadGuard = page => page.evaluate(() => {const event = new Event('beforeunload', {cancelable:true}); window.dispatchEvent(event); return event.defaultPrevented;});
 const idle = async page => {await page.waitForFunction(() => !document.getElementById('genOverlay')?.classList.contains('visible'));};
 async function point(page, x, y) {
   const rect = await page.locator('#cellOverlay').boundingBox(); assert(rect);
@@ -34,8 +35,9 @@ try {
   await page.goto(url); await idle(page); await page.click('#btnFreezeCells');
   await page.waitForSelector('#cellOverlay', {state: 'visible'}); await idle(page);
   await page.click('#btnZoomExtents'); await page.click('#btnResetCamera');
+  assert.equal(await unloadGuard(page), true, 'a newly frozen unsaved document protects navigation');
   const initial = await save(page), before = await download(page, '#btnExport'), initialXY = xy(initial), beforeDxf = await dxf(page);
-  assert.match(beforeDxf.toString(), /CUT_INNER/);
+  assert.match(beforeDxf.toString(), /CUT_INNER/); assert.equal(await unloadGuard(page), false, 'a saved unchanged source is clean');
   const index = initial.sites.ids.findIndex((_, i) => initialXY[i * 2] > 1 && initialXY[i * 2] < 6 && initialXY[i * 2 + 1] > 1 && initialXY[i * 2 + 1] < 5); assert(index >= 0);
   const start = await point(page, initialXY[index * 2], initialXY[index * 2 + 1]);
   await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(start.x + start.inch, start.y, {steps: 8}); await page.mouse.up(); await idle(page);
@@ -72,7 +74,7 @@ try {
   const added = await save(page); assert.equal(added.sites.count, initial.sites.count);
   for (const id of erased.sites.ids) {assert(added.sites.ids.includes(id), 'surviving cell identities persist'); assert.equal(added.sites.pinned[added.sites.ids.indexOf(id)], erased.sites.pinned[erased.sites.ids.indexOf(id)], 'surviving pins persist through Add');}
   await page.locator('#cellProjectInput').setInputFiles({name: 'exact.mcproject', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned))});
-  await page.waitForFunction(() => document.getElementById('cellEditorStatus')?.textContent?.includes('Saved.')); await idle(page);
+  await page.waitForFunction(() => document.getElementById('cellEditorStatus')?.textContent?.includes('No unsaved source changes.')); await idle(page);
   assert.deepEqual((await save(page)).sites, pinned.sites, 'Save/Open preserves exact Float64 sites, identities and pins');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.click('#btnCopyLink'); const linked = await page.evaluate(() => navigator.clipboard.readText());
@@ -81,6 +83,9 @@ try {
   assert.deepEqual(Array.from(Buffer.from(payload._sites.pins, 'base64')), pinned.sites.pinned);
   const linkedPage = await browser.newPage({viewport: {width:1440,height:900}}); await linkedPage.route(/^https:\/\//, route => route.abort());
   await linkedPage.goto(linked); await idle(linkedPage); await linkedPage.waitForFunction(() => !document.getElementById('btnSaveProject')?.disabled);
+  assert.equal(await unloadGuard(linkedPage), false, 'initial frozen-link adoption is clean');
+  await linkedPage.locator('#cellOverlay').press('Tab'); await linkedPage.locator('#cellOverlay').press('ArrowRight');
+  assert.equal(await unloadGuard(linkedPage), true, 'editing an adopted link protects navigation'); await linkedPage.click('#btnCellUndo'); await idle(linkedPage);
   const reopenedLink = await save(linkedPage); assert.deepEqual(reopenedLink.sites.ids, pinned.sites.ids); assert.deepEqual(reopenedLink.sites.pinned, pinned.sites.pinned); await linkedPage.close();
   await page.locator('#cellProjectInput').setInputFiles({name: 'corrupt.mcproject', mimeType: 'application/json', buffer: Buffer.from('{')});
   await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('JSON')); assert.deepEqual((await save(page)).sites, pinned.sites);
@@ -111,6 +116,7 @@ try {
   await page.click('#btnCellUndo'); await idle(page);
   await page.locator('#sl_reliefCellSize').evaluate(el => {el.value = '1'; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));});
   assert.match(await page.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+  assert.equal(await unloadGuard(page), true, 'pending layout protects navigation even when the applied source was saved');
   assert.deepEqual((await save(page)).sites, pinned.sites, 'placement settings cannot replace manual sites implicitly');
   await page.click('#btnCellDiscard');
   await page.locator('#sl_reliefDepthVariation').evaluate(el => {el.value = '0.6'; el.dispatchEvent(new Event('input', {bubbles: true}));});
