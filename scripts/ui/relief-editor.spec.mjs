@@ -239,6 +239,8 @@ try {
     await phone.click('#btnFreezeCells'); await phone.waitForSelector('#cellOverlay', {state: 'visible'}); await idle(phone);
     const targets = await phone.locator('.cell-editor-actions button').evaluateAll(buttons => buttons.filter(button => !button.hidden).map(button => ({id: button.id, height: button.getBoundingClientRect().height, size: parseFloat(getComputedStyle(button).fontSize)})));
     for (const target of targets) {assert(target.height >= 44, target.id); assert(target.size >= 13, target.id);}
+    const pinTarget = await phone.locator('#cellPinned').evaluate(input => { const box = input.closest('label').getBoundingClientRect(); return {width: box.width, height: box.height}; });
+    assert(pinTarget.width >= 44 && pinTarget.height >= 44, 'pin label remains a 44px touch target');
     await phone.locator('#sheetHandle').press('End'); await phone.locator('.cell-editor').scrollIntoViewIfNeeded();
     await phone.screenshot({path: `screenshots/playwright/relief-editor-controls-${width}.png`});
     await phone.locator('#sheetHandle').focus(); await phone.keyboard.press('Home');
