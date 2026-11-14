@@ -29,3 +29,14 @@ signed values are not a web stock/backing certificate.
 Current gate issue: the repaired seed 13 has four strict local minima in the old
 starburst study, below the existing five-minimum assertion. Crossings, coverage and
 slope checks passed. No threshold or seed has been substituted.
+Seed-repair review finding: the starburst minimum-count gate required at least five
+sharp dips, each more than 0.03 below its cardinal-neighbor mean. Seed 13 now has
+276 strict cardinal basins and four sharp dips. The gate now independently requires
+at least five basins and retains the exact sharp-dip ceiling of 1200. Flat and dense
+checkerboard negative controls fail those respective predicates; smooth bowls pass
+without requiring sharp dips. Coverage, crossing and slope gates are unchanged.
+The repaired seed intentionally changes relief warp and texture. No seed was tuned.
+
+Fixture capture at 3659938 uses `buildNoiseSurface(noiseSurfaceParams({...DEFAULTS,
+...presetState(name), seed: 0, resolution: 400}))` for every scalar preset. The
+manifest records all request fields, dimensions and decompressed byte hashes.
