@@ -9,8 +9,10 @@ const config = {_v: version, noiseType: 'voronoi-relief', meshX: 8, meshY: 6, re
   distortion: 0, reliefRadialFociCount: 0, reliefAttractorMode: 'none', reliefRelaxIterations: 0};
 const encoded = Buffer.from(JSON.stringify(config)).toString('base64url');
 const xy = project => {const bytes = Buffer.from(project.sites.xyFloat64LE, 'base64'); return Array.from({length: project.sites.count * 2}, (_, i) => bytes.readDoubleLE(i * 8));};
-let server, browser;
+let server, browser, lastDownloadAt = 0;
 async function download(page, button) {
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, 250 - (performance.now() - lastDownloadAt))));
+  lastDownloadAt = performance.now();
   const waiting = page.waitForEvent('download', {timeout: 8000}); await page.click(button); let file; try {file = await waiting;} catch (error) {process.stderr.write(await page.locator('#toast').innerText() + '\n'); await page.screenshot({path:'screenshots/playwright/editor-failure.png'}); throw error;}
   const stream = await file.createReadStream(), chunks = []; for await (const chunk of stream) chunks.push(chunk); return Buffer.concat(chunks);
 }
