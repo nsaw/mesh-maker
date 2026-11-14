@@ -180,7 +180,7 @@ The CLI reads Vectric `.vtdb` tool databases (SQLite) via `--vtdb` for cutting p
 
 Select **SBP** as the export format. On a phone, file actions and the SBP settings are in the Export tab. On desktop, the SBP config panel appears in the sidebar with tool selection, material profile, and roughing/finishing toggles. Two modes:
 
-1. **From mesh**: Exports the current MeshCraft mesh directly (instant)
+1. **From mesh**: Exports the current full-resolution source after any pending generation completes
 2. **From STL upload**: Upload any binary STL file -- runs the full pipeline in a Web Worker to keep the UI responsive
 
 ### Tool library
@@ -204,7 +204,7 @@ Each tool has cutting data for all three material profiles (General, MDF, Hardwo
 - **Heightfield meshes only** -- one Z per XY cell. No overhangs or undercuts.
 - **Raster roughing** -- ~20-40% more air-cutting than Aspire's contour spiral. Same material removal.
 - **Uniform point density** -- 0.005" between M3 points (vs Aspire's adaptive 0.012-0.024"). Larger files, same stepover, negligible cycle time difference.
-- **Web SBP is gated** -- button hidden in production until physical carve validation passes.
+- **Web SBP** is available from the export formats. On a phone, open the Export tab for its settings.
 
 ---
 

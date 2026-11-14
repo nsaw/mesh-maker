@@ -1,5 +1,5 @@
 import { STATE } from './state';
-import { resizeCanvas } from './render';
+import { captureInitialViewportFrame, resizeCanvas } from './render';
 import { captureSidebarView, restoreSidebarView, showSidebarPane } from './sidebar-state';
 
 type Pane = 'shape' | 'generator' | 'view' | 'export' | 'sponsors';
@@ -208,4 +208,5 @@ export function setupMobileLayout(): void {
   new ResizeObserver(() => layoutSheet()).observe(document.querySelector('.main')!);
   setSheetSnap('peek');
   breakpoint();
+  captureInitialViewportFrame();
 }

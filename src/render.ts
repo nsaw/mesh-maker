@@ -33,6 +33,7 @@ let _needsRender = false;
 let _rafPending = false;
 let _prevW = 0;
 let _prevH = 0;
+let _initialPortraitScale = 0;
 let _lastVerticesRef: number[][] | null = null;
 let _lastMeshX = 0;
 let _lastMeshY = 0;
@@ -92,6 +93,13 @@ function getColorRampTexture(): THREE.DataTexture {
 
 // --- Initialization ---
 
+/** Capture the initial stage before an early Export can cover it while generation is pending. */
+export function captureInitialViewportFrame(): void {
+  if (_initialPortraitScale) return;
+  const wrap = document.getElementById('canvasWrap');
+  if (wrap?.clientWidth && wrap.clientHeight) _initialPortraitScale = Math.max(1, wrap.clientHeight / wrap.clientWidth);
+}
+
 function ensureRenderer(): void {
   if (_renderer) return;
 
@@ -99,6 +107,8 @@ function ensureRenderer(): void {
   const wrap = document.getElementById('canvasWrap')!;
   const w = Math.max(1, wrap.clientWidth);
   const h = Math.max(1, wrap.clientHeight);
+  captureInitialViewportFrame();
+  if (!_initialPortraitScale) _initialPortraitScale = 1;
 
   _renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   _renderer.setPixelRatio(window.devicePixelRatio);
@@ -208,7 +218,7 @@ export function setCameraFromState(): void {
 
   const target = getMeshCenter();
   const meshMax = Math.max(STATE.meshX || 36, STATE.meshY || 24);
-  const radius = meshMax * 1.2 * Math.max(1, _prevH / Math.max(1, _prevW)) / Math.max(STATE.zoom, 0.01);
+  const radius = meshMax * 1.2 * _initialPortraitScale / Math.max(STATE.zoom, 0.01);
 
   const phi = Math.PI * (90 + STATE.tilt) / 180;   // polar from Z-axis
   const theta = STATE.orbit * Math.PI / 180;        // azimuthal around Z
@@ -631,7 +641,7 @@ export function fitVisibleSource(): boolean {
   }
   const distance = fitDistance(points, frame, width, height, FOV * Math.PI / 180);
   if (distance === null) return false;
-  const zoom = Math.max(STATE.meshX, STATE.meshY) * 1.2 * Math.max(1, height / width) / distance;
+  const zoom = Math.max(STATE.meshX, STATE.meshY) * 1.2 * _initialPortraitScale / distance;
   if (zoom < 0.1) return false;
   STATE.zoom = Math.min(10, zoom);
   STATE.panX = frame.x + frame.width / 2 - width / 2;
