@@ -456,10 +456,17 @@ export async function verifyCountDomains(page) {
     for (let offset = 0; offset < 48; offset += 4) assert(Number.isFinite(stl.readFloatLE(triangle + offset)), 'exported coordinates and normals remain finite');
   }
   assert.equal(await assertSerializedRange(page, 'resolution', 400), 20);
-  for (const [key, value, expected] of [['octaves', 2.9, 2], ['smoothIter', 1.9, 1]]) {
+  for (const [key, value, expected] of [['octaves', 2.9, 2]]) {
     await edit(key, value);
     assert.equal(await assertSerializedRange(page, key, Number(await input(page, key).getAttribute('data-default'))), expected);
   }
+  const noiseRadius = 0.12345678912345678, depthRadius = 0.23456789123456789;
+  await edit('smoothRadiusIn', noiseRadius);
+  assert.equal(await assertSerializedRange(page, 'smoothRadiusIn', 0), noiseRadius);
+  await page.locator('#val_smoothRadiusIn').click(); await page.locator('#val_smoothRadiusIn .val-edit').press('Enter');
+  assert.equal(await assertSerializedRange(page, 'smoothRadiusIn', 0), noiseRadius);
+  const noiseLink = (await copiedConfiguration(page)).link; await page.goto(noiseLink); await page.waitForSelector('#selPreset');
+  assert.equal(await assertSerializedRange(page, 'smoothRadiusIn', 0), noiseRadius);
   // Dimension and camera increments of one are preferred navigation steps, not count domains.
   for (const [key, value] of [['meshX', 17.25], ['orbit', 31.125]]) {
     await edit(key, value);
@@ -474,8 +481,13 @@ export async function verifyCountDomains(page) {
     assert.equal(await assertSerializedRange(page, key, Number(await input(page, key).getAttribute('data-default'))), expected);
   }
   await page.locator('.mode-tab[data-mode="depthmap"]').click();
-  await edit('dmSmoothing', 2.9);
-  assert.equal(await assertSerializedRange(page, 'dmSmoothing', 7), 2);
+  await edit('dmSmoothRadiusIn', depthRadius);
+  assert.equal(await assertSerializedRange(page, 'dmSmoothRadiusIn', 0), depthRadius);
+  await page.locator('#val_dmSmoothRadiusIn').click(); await page.locator('#val_dmSmoothRadiusIn .val-edit').press('Enter');
+  assert.equal(await assertSerializedRange(page, 'dmSmoothRadiusIn', 0), depthRadius);
+  await edit('dmSmoothRadiusIn', 2); assert.equal(await assertSerializedRange(page, 'dmSmoothRadiusIn', 0), 1);
+  await edit('dmSmoothRadiusIn', -1); assert.equal(await assertSerializedRange(page, 'dmSmoothRadiusIn', 0), 0);
+  await edit('dmSmoothRadiusIn', depthRadius);
   await page.locator('.mode-tab[data-mode="drape"]').click();
   await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
   const drapeCounts = ['drapeFrames', 'drapeAttractStart', 'drapeAttractFull', 'drapeFaceStart', 'drapeFaceFull', 'drapeWindStart', 'drapeWindFull', 'drapeSubsteps', 'drapeIterations', 'drapeSubdivisions', 'drapeClothRes'];
@@ -493,7 +505,7 @@ export async function verifyCountDomains(page) {
   await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
   for (const key of drapeCounts) assert.equal(await assertSerializedRange(page, key, Number(await input(page, key).getAttribute('data-default'))), config[key] ?? Number(await input(page, key).getAttribute('data-default')));
   // Untrusted fractional payloads normalize through the same policy as actual controls.
-  const crafted = { ...config, resolution: 20.5, octaves: 2.9, smoothIter: 1.9, dmSmoothing: 2.9,
+  const crafted = { ...config, resolution: 20.5, octaves: 2.9, smoothRadiusIn: noiseRadius, dmSmoothRadiusIn: depthRadius,
     reliefRelaxIterations: 1.9, reliefRadialFociCount: 2.9, reliefInvertProfile: 0.9 };
   const expectedCounts = {};
   for (const key of drapeCounts) {
@@ -506,9 +518,9 @@ export async function verifyCountDomains(page) {
   await page.goto(url.href);
   await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
   const actual = (await copiedConfiguration(page)).config;
-  for (const [key, expected] of Object.entries({ resolution: 20, octaves: 2, smoothIter: 1, dmSmoothing: 2,
+  for (const [key, expected] of Object.entries({ resolution: 20, octaves: 2, smoothRadiusIn: noiseRadius, dmSmoothRadiusIn: depthRadius,
     reliefRelaxIterations: 1, reliefRadialFociCount: 2, reliefInvertProfile: 0, ...expectedCounts })) {
-    const fallback = await input(page, key).count() ? Number(await input(page, key).getAttribute('data-default')) : { octaves: 2, smoothIter: 0, dmSmoothing: 7, reliefRelaxIterations: 1, reliefRadialFociCount: 0, reliefInvertProfile: 0 }[key];
+    const fallback = await input(page, key).count() ? Number(await input(page, key).getAttribute('data-default')) : { octaves: 2, reliefRelaxIterations: 1, reliefRadialFociCount: 0, reliefInvertProfile: 0 }[key];
     assert.equal(actual[key] ?? fallback, expected, `${key} crafted link follows the same count policy`);
   }
 }
@@ -573,21 +585,24 @@ export async function verifySourceOwnership(page) {
 
 /** Every malformed numeric link initializes safely; exact finite numbers retain precision. */
 export async function verifyNumericLinks(page) {
+  await page.locator('.mode-tab[data-mode="noise"]').click();
+  await page.locator('#val_frequency').click(); await page.locator('#val_frequency .val-edit').fill('0.2'); await page.locator('#val_frequency .val-edit').press('Enter');
+  const version = (await copiedConfiguration(page)).config._v; assert(Number.isInteger(version));
   const origin = new URL(page.url()).origin;
   for (const value of ['0.2', '', null, true, {}, [0.2]]) {
     const url = new URL(origin);
-    url.searchParams.set('c', Buffer.from(JSON.stringify({ _v: 17, resolution: 16, frequency: value })).toString('base64url'));
+    url.searchParams.set('c', Buffer.from(JSON.stringify({ _v: version, resolution: 16, frequency: value })).toString('base64url'));
     await page.goto(url.href);
     await page.waitForSelector('#selPreset');
     assert.equal(await assertSerializedRange(page, 'frequency', 0.1), 0.1);
   }
   const url = new URL(origin);
-  url.searchParams.set('c', Buffer.from('{"_v":17,"resolution":16,"frequency":1e400}').toString('base64url'));
+  url.searchParams.set('c', Buffer.from(`{"_v":${version},"resolution":16,"frequency":1e400}`).toString('base64url'));
   await page.goto(url.href);
   await page.waitForSelector('#selPreset');
   assert.equal(await assertSerializedRange(page, 'frequency', 0.1), 0.1);
   const exact = 0.12345678912345678;
-  url.searchParams.set('c', Buffer.from(JSON.stringify({ _v: 17, resolution: 16, frequency: exact })).toString('base64url'));
+  url.searchParams.set('c', Buffer.from(JSON.stringify({ _v: version, resolution: 16, frequency: exact })).toString('base64url'));
   await page.goto(url.href);
   await page.waitForSelector('#selPreset');
   assert.equal(await assertSerializedRange(page, 'frequency', 0.1), exact);
