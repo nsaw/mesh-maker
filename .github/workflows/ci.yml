@@ -60,6 +60,7 @@ jobs:
       - run: npm run test:mobile-layout
       - run: npm run test:relief-link-browser
       - run: npm run test:relief-editor-browser
+      - run: npm run test:relief-editor-navigation
 
   preset_export_list:
     name: Preset export matrix

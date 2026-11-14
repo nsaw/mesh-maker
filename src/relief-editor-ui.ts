@@ -41,6 +41,11 @@ export function endReliefControlGesture(key: string, cancel = false): void {
 }
 /** Controls call this before mutating STATE. A staged layout never becomes the export source. */
 export function changeReliefParams(patch: Partial<ReliefProjectParams>): boolean {
+  const returning = STATE.mode === 'noise' && reliefEditor.current !== null && STATE.noiseType !== 'voronoi-relief' && patch.noiseType === 'voronoi-relief';
+  if (returning) {
+    reliefEditor.navigation(); STATE.noiseType = 'voronoi-relief'; restoreReliefDocument();
+    STATE.activePreset = null; STATE.activeProfile = null;
+  }
   if (!editorIsActive()) return false;
   const filtered = Object.fromEntries(Object.entries(patch).filter(([key]) => NOISE_SURFACE_KEYS.some(candidate => candidate === key) && key !== 'reliefSites' && key !== 'reliefRevision')) as Partial<ReliefProjectParams>;
   if (!Object.keys(filtered).length) return false;
@@ -51,6 +56,7 @@ export function changeReliefParams(patch: Partial<ReliefProjectParams>): boolean
   }
   patch = filtered;
   reliefEditor.updateParams(patch);
+  if (returning) { buildSidebar(); generateMesh(); }
   return true;
 }
 export function reliefPreviewParams(): ReliefProjectParams | null { return editorIsActive() ? reliefEditor.pendingParams() : null; }
