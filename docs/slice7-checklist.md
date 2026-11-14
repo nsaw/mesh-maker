@@ -19,3 +19,11 @@ Hashes in the manifest verify decompressed bytes. Shape migration must compare t
 heights, excluding the cellular fields whose site placement intentionally changes.
 
 - [ ] Root performs native Rhino regeneration, independent review and publication.
+
+Seed-repair review finding: the starburst minimum-count gate required at least five
+sharp dips, each more than 0.03 below its cardinal-neighbor mean. Seed 13 now has
+276 strict cardinal basins and four sharp dips. The gate now independently requires
+at least five basins and retains the exact sharp-dip ceiling of 1200. Flat and dense
+checkerboard negative controls fail those respective predicates; smooth bowls pass
+without requiring sharp dips. Coverage, crossing and slope gates are unchanged.
+The repaired seed intentionally changes relief warp and texture. No seed was tuned.
