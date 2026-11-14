@@ -487,15 +487,24 @@ class DomainWarpNoise(object):
 
 class _Cellular(object):
     @staticmethod
-    def hash01(idx, seed):
-        h = ((idx + 1) * 374761393 + (int(seed) & 0xffffffff) * 668265263) & 0xffffffff
-        h = ((h ^ (h >> 13)) * 1274126177) & 0xffffffff
-        return float((h ^ (h >> 16)) & 0xffffffff) / 4294967296.0
+    def avalanche(value):
+        value &= 0xffffffff
+        h = ((value ^ (value >> 16)) * 0x7feb352d) & 0xffffffff
+        h = ((h ^ (h >> 15)) * 0x846ca68b) & 0xffffffff
+        return (h ^ (h >> 16)) & 0xffffffff
+    @staticmethod
+    def hash01(x, y, seed):
+        h = _Cellular.avalanche((int(seed) & 0xffffffff) ^ 0x9e3779b9)
+        h = _Cellular.avalanche(h + int(x) * 0x85ebca6b)
+        h = _Cellular.avalanche(h + (int(x) // 4294967296) * 0x9e3779b1)
+        h = _Cellular.avalanche(h + int(y) * 0xc2b2ae35)
+        h = _Cellular.avalanche(h + (int(y) // 4294967296) * 0x27d4eb2d)
+        return float(h) / 4294967296.0
     @staticmethod
     def site(x, y, seed, jitter):
-        idx = ((x * 1597334677) ^ (y * 3812015801)) & 0xffffffff
-        return (x + 0.5 + (_Cellular.hash01(idx, seed) - 0.5) * jitter,
-                y + 0.5 + (_Cellular.hash01(idx, seed + 1013) - 0.5) * jitter)
+        seed32 = int(seed) & 0xffffffff
+        return (x + 0.5 + (_Cellular.hash01(x, y, seed32) - 0.5) * jitter,
+                y + 0.5 + (_Cellular.hash01(x, y, (seed32 + 1013) & 0xffffffff) - 0.5) * jitter)
     @staticmethod
     def distances(x, y, seed, jitter, metric):
         if x != x or y != y or abs(x) > 9007199254740987 or abs(y) > 9007199254740987 or jitter != jitter or jitter < 0 or jitter > 1:

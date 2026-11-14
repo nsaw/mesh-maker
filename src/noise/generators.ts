@@ -1,5 +1,5 @@
 import type { NoiseGenerator, FBMGenerator, NoiseConfig } from '../types';
-import { mulberry32, cellHash01 } from './prng';
+import { mulberry32 } from './prng';
 import { VoronoiReliefGen } from './voronoi-relief';
 
 // ── Base noise generators ────────────────────────────────────────────
@@ -262,11 +262,27 @@ export class DomainWarpNoiseGen implements FBMGenerator {
 
 export type CellMetric = 'euclidean' | 'manhattan' | 'chebyshev';
 
-/** A jitter of zero places each site at its unit-cell centre. */
+function cellularAvalanche(value: number): number {
+  let h = Math.imul(value ^ (value >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Ordered coordinate words avoid the mirrored-sign aliases of a coordinate XOR. */
+function cellularHash01(x: number, y: number, seed: number): number {
+  let h = cellularAvalanche((seed >>> 0) ^ 0x9e3779b9);
+  h = cellularAvalanche(h + Math.imul(x, 0x85ebca6b));
+  h = cellularAvalanche(h + Math.imul(Math.floor(x / 4294967296), 0x9e3779b1));
+  h = cellularAvalanche(h + Math.imul(y, 0xc2b2ae35));
+  h = cellularAvalanche(h + Math.imul(Math.floor(y / 4294967296), 0x27d4eb2d));
+  return h / 4294967296;
+}
+
+/** A jitter of zero places each site at its unit-cell centre. Relief hashes are separate. */
 export function cellularSite(x: number, y: number, seed: number, jitter = 1): [number, number] {
-  const index = Math.imul(x, 1597334677) ^ Math.imul(y, 3812015801);
-  return [x + .5 + (cellHash01(index, seed) - .5) * jitter,
-    y + .5 + (cellHash01(index, seed + 1013) - .5) * jitter];
+  const seed32 = seed >>> 0;
+  return [x + .5 + (cellularHash01(x, y, seed32) - .5) * jitter,
+    y + .5 + (cellularHash01(x, y, (seed32 + 1013) >>> 0) - .5) * jitter];
 }
 
 export function cellularDistances(x: number, y: number, seed: number, jitter: number, metric: CellMetric): [number, number] {

@@ -34,6 +34,7 @@ jobs:
       - run: npm run test:relief
       - run: npm run test:generators
       - run: npm run test:generator-migration
+      - run: npm run test:cellular-hash-mutant
       - run: npm run test:noise-worker
       - run: npm run test:fit-frame
       - run: npm run test:render-geometry

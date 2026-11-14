@@ -1,0 +1,43 @@
+# Cellular coordinate hash correction
+
+Scope: the plain Voronoi and Worley site jitter in Slice 7b. The legacy relief
+`cellHash01` and `VoronoiReliefNoise._cell_hash01` remain unchanged.
+
+| Sibling or consumer | Rule |
+|---|---|
+| TS `cellularSite` | Replace commutative signed-coordinate XOR with ordered coordinate mixing. |
+| TS Voronoi/Worley and `cellularDistances` | Consume the corrected sites; retain complete F1/F2 search, jitter bounds and metrics. |
+| Python `_Cellular.hash01/site` | Mirror unsigned arithmetic and coordinate ordering. |
+| Embedded `NOISE_SCRIPT` | Match canonical Python exactly. |
+| Relief TS `cellHash01`, Python `_cell_hash01`, native relief | No hash or sampler changes. |
+| Worker extraction baselines | Refresh only affected plain-cellular cases; preserve every other case. |
+| Production migration fixtures | Preserve recorded bytes and retained scalar comparisons; the existing two cellular exceptions remain intentional. |
+| Current docs and native Shape wiring | Describe retained algorithms, invert/exponent/floor shaping and current pins. Keep historical fixture metadata historical. |
+
+The coordinate hash uses fixed order-sensitive avalanche rounds over low and high
+coordinate words, with the seed mixed before coordinates and separate offset
+channels. No claim of universal injectivity is made for a finite hash. Tests retain
+the required diversity bound in positive, negative, mixed-sign and translated
+windows across seeds, and compare site/search results with an independent BigInt
+implementation. A control restoring the old XOR must fail the signed-window test.
+
+- [x] Enumerate production and documentation siblings before editing.
+- [x] Implement and mirror the cellular-only correction.
+- [x] Run diversity, BigInt, mutation, retained migration and GH checks.
+- [ ] Complete worker snapshot and browser control checks.
+- [ ] Freeze with normal hooks and record source/receipt boundaries.
+
+Final numerical parent integration, URL payload 22, native and release acceptance
+remain root-owned and pending.
+
+Evidence commands and finite boundaries:
+
+- `npm run test:generator-migration` passes the retained scalar production fixtures and Python parity. `cli/cellular-hash.spec.ts` reports a minimum of 10000 distinct offsets across its declared signed/translated windows; the acceptance bound remains 9990.
+- `npm run test:cellular-hash-mutant` first passes the corrected implementation, then rejects the restored XOR at 8362 offsets in the seed-0 signed window. The temporary control never edits the working tree.
+- `npm run test:gh-parity` verifies canonical/embedded script and preset parity. The cellular test also executes the canonical Python sites against the independent BigInt oracle, including signed high coordinate words.
+- `git diff --exit-code fc6b105 -- src/noise/prng.ts src/noise/voronoi-relief.ts grasshopper/components/voronoi_relief_native.py` passes. An AST comparison against the same checkpoint finds the entire Python `VoronoiReliefNoise` class unchanged. The hash correction therefore does not recapture relief migration fixtures.
+
+The old symmetric XOR is a production negative control, not a change to the
+legacy relief hash. Historical migration metadata and its compressed fixture
+bytes remain untouched. Source URL version 21 is still preparation; root must
+join the newer numerical parent and set the final version to 22.

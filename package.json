@@ -38,6 +38,7 @@
     "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs",
     "test:generators": "tsx cli/generators.spec.ts",
     "test:generator-migration": "tsx cli/generator-migration.spec.ts",
+    "test:cellular-hash-mutant": "python3 scripts/test-cellular-hash-mutant.py",
     "test:fit-frame": "tsx cli/fit-frame.spec.ts",
     "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs",
     "test:generator-controls": "node scripts/ui/generators.spec.mjs"
