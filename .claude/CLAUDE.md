@@ -21,9 +21,9 @@ The file-by-file map, the key design decisions, and the external-resource table 
 `AGENTS.md` at the repo root. That is the single copy on purpose. Read it before touching
 `src/` or `cli/`.
 
-Its tree omits the top-level `grasshopper/`, `CONTEXT/`, `sourceTruth/`, `docs/`, `assets/`
-and `scripts/` directories (`verification/` is gitignored, so it is not part of the repo). Correct `AGENTS.md` when you touch those areas
-rather than forking a second description here.
+The tree includes the reusable Grasshopper source and documentation-image roles.
+`CONTEXT/`, `sourceTruth/`, `assets/` and `scripts/` also exist. `verification/` is local
+and gitignored. Keep the architecture map current when a slice adds modules.
 
 ## Commands
 
@@ -80,7 +80,7 @@ Two consequences worth knowing before you commit:
 triple-quoted Python literals. Those are hand-maintained mirrors of the canonical standalone
 components in `grasshopper/components/`. `npm run test:gh-parity` extracts the embedded
 literals and asserts they share an identical algorithmic core with the standalone files,
-after stripping shebang, header, footer and trailing whitespace.
+after right-trimming lines and dropping blank lines. Headers and comments remain part of the comparison.
 
 Per the spec's own header comment, drift between those two paths has already caused round-2
 through round-5 review findings. **Any change to a noise generator or to a preset has three
@@ -89,7 +89,17 @@ landing sites, not one:** the TypeScript in `src/noise/`, the standalone compone
 `src/noise/presets.ts` alone will pass typecheck, pass lint, ship to the web app, and be
 silently absent from Grasshopper. Run `npm run test:gh-parity` after any such change. The suite also compares TypeScript preset values with the Python dictionary, excluding web-only stock thickness.
 
-Input changes require running the builder in Rhino 7 and confirming a preset generates. Slice 3 replaces the smoothing inputs with `smooth_radius_in` and supplies `relief_cut_depth_in` from amplitude. Passing the text/value parity suite does not clear that runtime gate.
+Native `.gh` artifacts live outside this repository at
+`/Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/meshcraft-repo/`.
+The Python components, builder and parity test remain here. Regenerate with the current
+builder into `meshcraft_builder.gh` in that folder after input changes, then open the saved
+definition in Rhino 7 and confirm one preset generates. Passing text/value parity does not
+clear that runtime gate. The move preserves historical bytes and does not certify that the
+old artifacts embed the latest source. Keep the DLL branch separate.
+
+The builder uses `smooth_radius_in` for physical smoothing and supplies
+`relief_cut_depth_in` from the requested amplitude for relief slope calculations.
+
 
 ## Correctness rules specific to this tool
 
