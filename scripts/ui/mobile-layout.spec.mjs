@@ -95,6 +95,40 @@ try {
   const receipts = [];
   const output = process.env.MESHCRAFT_SCREENSHOTS;
   if (output) await mkdir(output, { recursive: true });
+  // An Export opened before the first source arrives must not redefine the initial camera.
+  const earlyContext = await browser.newContext({ viewport: { width: 390, height: 664 }, acceptDownloads: true });
+  const early = await earlyContext.newPage();
+  await early.addInitScript(installFrameProbe);
+  await early.addInitScript(() => {
+    const NativeWorker = window.Worker;
+    window.holdInitialFrame = true;
+    window.Worker = class extends NativeWorker {
+      constructor(url, options) {
+        super(url, options);
+        this.addEventListener('message', event => {
+          if (!window.holdInitialFrame || event.data.type !== 'result' || !event.data.surface) return;
+          event.stopImmediatePropagation();
+          window.releaseInitialFrame = () => {
+            window.holdInitialFrame = false;
+            this.dispatchEvent(new MessageEvent('message', { data: event.data }));
+          };
+        });
+      }
+    };
+  });
+  await early.route(/^https:\/\//, route => route.abort());
+  await early.goto(origin);
+  await early.waitForFunction(() => Boolean(window.releaseInitialFrame));
+  await pane(early, 'export');
+  const earlyDownload = early.waitForEvent('download');
+  await early.locator('#btnExport').click();
+  await early.evaluate(() => window.releaseInitialFrame());
+  await earlyDownload;
+  await early.locator('#sheetHandle').press('Home');
+  await early.waitForFunction(() => Boolean(window.fitProbe));
+  assert(Math.abs(await cameraDepth(early, [18, 12, 0.375]) - 36 * 1.2 * 500 / 390) < 0.0001, 'pending Export preserves the initial portrait camera depth');
+  await earlyContext.close();
+  process.stdout.write('PASS first-frame Export camera regression\n');
   for (const [width, height] of [[390, 664], [430, 932], [834, 1112], [1440, 900]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width <= 900, acceptDownloads: true });
     const page = await context.newPage();
