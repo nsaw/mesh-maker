@@ -40,6 +40,7 @@ for (const origin of [0, 1e9, 1e12, -1e12])
               scale,
             });
           }
+const reportedCase = cases.length;
 cases.push({
   sites: [
     { x: 1, y: 0 },
@@ -102,6 +103,20 @@ cases.push({
   s: Math.sin(0.713),
   scale: 1.7,
 });
+// Execute the native initializer, rank loop, cleanup and radius consumers at
+// finite distances above its former1e30 sentinel, plus genuinely unfilled slots.
+for (const origin of [1e16, 1e100, 1e150]) {
+  const gap = origin === 1e16 ? 2 : origin * Number.EPSILON;
+  for (const count of [0, 1, 2, 3, 4]) {
+    cases.push({
+      sites: Array.from({ length: count }, (_, i) => ({ x: origin + (origin === 1e150 ? -i : i) * gap, y: 0 })),
+      q: [0, 0],
+      c: 1,
+      s: 0,
+      scale: 1,
+    });
+  }
+}
 const python = spawnSync('python3', ['scripts/test-relief-near-ties.py'], {
   input: JSON.stringify(cases),
   encoding: 'utf8',
@@ -138,7 +153,7 @@ cases.forEach((fixture, i) => {
     `exact full-scan rank fixture ${i}`,
   );
   owners.add(actual.idx);
-  if (i === cases.length - 13) {
+  if (i === reportedCase) {
     assert.equal(actual.idx, 0, 'reported off-axis owner must not turn a positive plane into zero');
     assert.ok(
       Math.abs(

@@ -17,8 +17,8 @@ exec(compile(module, '<canonical definitions>', 'exec'), scope)
 Grid = scope['_SiteGrid']
 noise = scope['VoronoiReliefNoise'](7)
 native = (root / 'grasshopper/components/voronoi_relief_native.py').read_text()
-start = native.index('        best1 = 1.0e30')
-end = native.index('        if best2 >= 1.0e30:', start)
+start = native.index('        best1 =', native.index('for j in xrange(g_rows):'))
+end = native.index('        # v18 BOUNDARY-DISTANCE CONSTRUCTION.', start)
 native_loop = compile(textwrap.dedent(native[start:end]), '<native nearest loop>', 'exec')
 results = []
 for case in json.load(sys.stdin):
@@ -37,15 +37,31 @@ for case in json.load(sys.stdin):
             dx, dy = D(p[0]) - D(x), D(p[1]) - D(y)
             return dx * dx + dy * dy
         identity_rank = sorted(range(len(sites)), key=lambda i: (isotropic(sites[i]), i))
+    expected_rank = ranked[:4] + [-1] * max(0, 4 - len(sites))
+    expected_identity = identity_rank[:4] + [-1] * max(0, 4 - len(sites))
+    if not sites:
+        expected_rank[0] = 0
+        expected_identity[0] = 0
     actual = noise._nearest_three(sites, x, y, c, s, scale)
-    assert list(actual[4:]) == ranked[:4], ('canonical', case, actual[4:], ranked)
+    assert list(actual[4:]) == expected_rank, ('canonical', case, actual[4:], ranked)
     owner = Grid.from_sites(sites).nearest(x, y)
-    assert owner == identity_rank[0], ('indexed owner', case, owner, identity_rank)
+    assert owner == expected_identity[0], ('indexed owner', case, owner, identity_rank)
     environment = dict(scope, sx=[p[0] for p in sites], sy=[p[1] for p in sites],
                        site_positions=sites, site_coordinate_scale=max([1.0] + [abs(v) for p in sites for v in p[:2]]),
                        px=x, py=y, n_sites=len(sites))
     exec(native_loop, environment)
     native_rank = [environment[name] for name in ['owner', 'owner2', 'owner3', 'owner4']]
-    assert native_rank == identity_rank[:4], ('native loop', case, native_rank, identity_rank)
-    results.append({'rank': ranked[:4], 'isotropic': identity_rank[:4]})
+    assert native_rank == expected_identity, ('native consuming loop', case, native_rank, expected_identity)
+    for slot, index in enumerate(native_rank):
+        value = environment['best%d' % (slot + 1)]
+        if slot >= len(sites):
+            assert math.isinf(value), ('unfilled slot must remain infinite', case, slot, value)
+        else:
+            assert math.isfinite(value), ('finite supported site must not become absent', case, slot, value)
+            dx, dy = sites[index][0] - x, sites[index][1] - y
+            assert value == dx * dx + dy * dy, ('radius must belong to selected owner', case, slot)
+    assert environment['d1'] == math.sqrt(environment['best1'])
+    expected_d3 = math.sqrt(environment['best3']) if len(sites) >= 3 else 1.0e15
+    assert environment['d3'] == expected_d3, ('third radius consumption', case, environment['d3'], expected_d3)
+    results.append({'rank': expected_rank, 'isotropic': expected_identity})
 json.dump(results, sys.stdout)
