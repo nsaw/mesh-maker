@@ -5,79 +5,168 @@ import type { CellGraphWorkerRequest, CellGraphWorkerResponse } from './messages
 export interface CellGraphWorkerPort {
   onmessage: ((event: MessageEvent<CellGraphWorkerResponse>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
+  onmessageerror: ((event: MessageEvent<unknown>) => void) | null;
   postMessage: (message: CellGraphWorkerRequest) => void;
   terminate: () => void;
 }
+export interface CellGraphDeadline {
+  schedule: (callback: () => void, timeoutMs: number) => () => void;
+}
+export interface CellGraphControllerOptions {
+  readonly timeoutMs?: number;
+  readonly deadline?: CellGraphDeadline;
+}
 interface Pending {
   readonly id: number;
-  readonly request: CellGraphRequest;
+  readonly signal: AbortSignal | undefined;
   readonly resolve: (result: CellGraphResult) => void;
   readonly abort: () => void;
+  cancelDeadline: (() => void) | null;
+  worker: CellGraphWorkerPort | null;
 }
 const defaultWorker = (): CellGraphWorkerPort =>
   new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-/** One owned worker per request allows immediate cancellation while synchronous proof code runs.
- * Every terminal path settles its promise; stale responses cannot regain source authority. */
+const defaultDeadline: CellGraphDeadline = {
+  schedule(callback, timeoutMs) {
+    const timer = setTimeout(callback, timeoutMs);
+    return () => clearTimeout(timer);
+  },
+};
+export const CELL_GRAPH_TIMEOUT_MS = 120_000;
+
+/** One worker and deadline belong to each request. Every terminal path retires both.
+ * Saved events and retired timer callbacks can only address their original request ID. */
 export class CellGraphController {
   private serial = 0;
   private pending: Pending | null = null;
-  private worker: CellGraphWorkerPort | null = null;
-  constructor(private readonly createWorker: () => CellGraphWorkerPort = defaultWorker) {}
+  private readonly timeoutMs: number;
+  private readonly deadline: CellGraphDeadline;
+
+  constructor(
+    private readonly createWorker: () => CellGraphWorkerPort = defaultWorker,
+    options: CellGraphControllerOptions = {},
+  ) {
+    this.timeoutMs = options.timeoutMs ?? CELL_GRAPH_TIMEOUT_MS;
+    if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs < 1 || this.timeoutMs > 300_000)
+      throw new RangeError('Cell graph deadline must be between 1 and 300000 milliseconds');
+    this.deadline = options.deadline ?? defaultDeadline;
+  }
+
   cancel(reason = 'Cell graph request cancelled'): void {
-    this.finish({ ok: false, reason });
+    if (this.pending) this.finish(this.pending.id, { ok: false, reason });
   }
-  private finish(result: CellGraphResult): void {
+
+  private finish(id: number, result: CellGraphResult): void {
     const pending = this.pending;
+    if (!pending || pending.id !== id) return;
     this.pending = null;
-    this.worker?.terminate();
-    this.worker = null;
-    if (pending) {
-      pending.request.signal?.removeEventListener('abort', pending.abort);
-      pending.resolve(result);
-    }
+    const errors = this.retire(pending);
+    pending.resolve(
+      errors.length
+        ? { ok: false, reason: `Cell graph worker cleanup failed: ${errors.join('; ')}` }
+        : result,
+    );
   }
+
+  private retire(pending: Pending): string[] {
+    const cleanup: (() => void)[] = [
+      () => pending.cancelDeadline?.(),
+      () => pending.signal?.removeEventListener('abort', pending.abort),
+    ];
+    const worker = pending.worker;
+    if (worker) {
+      cleanup.push(
+        () => {
+          worker.onmessage = null;
+        },
+        () => {
+          worker.onerror = null;
+        },
+        () => {
+          worker.onmessageerror = null;
+        },
+        () => worker.terminate(),
+      );
+    }
+    const errors: string[] = [];
+    for (const action of cleanup) {
+      try {
+        action();
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : 'Unknown cleanup failure');
+      }
+    }
+    pending.worker = null;
+    pending.cancelDeadline = null;
+    return errors;
+  }
+
   request(request: CellGraphRequest): Promise<CellGraphResult> {
     this.cancel('Cell graph request superseded');
     return new Promise((resolve) => {
-      const id = ++this.serial,
-        abort = (): void => {
-          if (this.pending?.id === id) this.cancel();
-        };
-      this.pending = { id, request, resolve, abort };
+      const id = ++this.serial;
+      const { revision, signal, isCurrent, maxSteps } = request;
+      const abort = (): void =>
+        this.finish(id, { ok: false, reason: 'Cell graph request cancelled' });
+      const pending: Pending = { id, signal, resolve, abort, cancelDeadline: null, worker: null };
+      this.pending = pending;
+      const fail = (reason: string): void => this.finish(id, { ok: false, reason });
       try {
-        if (request.signal?.aborted) {
-          this.cancel();
+        const cancelDeadline = this.deadline.schedule(
+          () => fail(`Cell graph request timed out after ${this.timeoutMs} milliseconds`),
+          this.timeoutMs,
+        );
+        // A scheduler that expires synchronously still retires its returned timer handle.
+        if (this.pending?.id !== id) {
+          cancelDeadline();
           return;
         }
-        if (request.isCurrent && !request.isCurrent(request.revision)) {
-          this.cancel('Cell graph source revision became stale');
+        pending.cancelDeadline = cancelDeadline;
+        if (signal?.aborted) {
+          abort();
           return;
         }
-        const source = copyReliefSource(request.source),
-          worker = this.createWorker();
-        this.worker = worker;
-        request.signal?.addEventListener('abort', abort, { once: true });
+        if (isCurrent && !isCurrent(revision)) {
+          fail('Cell graph source revision became stale');
+          return;
+        }
+        if (this.pending?.id !== id) return;
+        const source = copyReliefSource(request.source);
+        if (this.pending?.id !== id) return;
+        const worker = this.createWorker();
+        pending.worker = worker;
+        if (this.pending?.id !== id) {
+          this.retire(pending);
+          return;
+        }
         worker.onerror = (event) => {
+          if (this.pending?.id !== id) return;
           event.preventDefault();
-          if (this.pending?.id === id) this.cancel(`Cell graph worker failed: ${event.message}`);
+          fail(`Cell graph worker failed: ${event.message}`);
         };
+        worker.onmessageerror = () => fail('Cell graph worker response could not be deserialized');
         worker.onmessage = (event) => {
-          const current = this.pending;
-          if (!current || current.id !== id) return;
-          if (event.data.id !== id || event.data.revision !== request.revision) {
-            this.cancel('Cell graph worker response revision mismatch');
-            return;
-          }
+          if (this.pending?.id !== id) return;
           try {
-            if (request.isCurrent && !request.isCurrent(request.revision)) {
-              this.cancel('Cell graph source revision became stale');
+            if (event.data.id !== id || event.data.revision !== revision) {
+              fail('Cell graph worker response revision mismatch');
+              return;
+            }
+            if (isCurrent && !isCurrent(revision)) {
+              fail('Cell graph source revision became stale');
               return;
             }
             const result = event.data.result;
+            if (
+              !result ||
+              typeof result.ok !== 'boolean' ||
+              (!result.ok && typeof result.reason !== 'string')
+            )
+              throw new Error('Cell graph worker response is malformed');
             if (result.ok) {
               const graph = result.graph;
-              if (graph.revision !== request.revision) {
-                this.cancel('Cell graph worker graph revision mismatch');
+              if (graph.revision !== revision) {
+                fail('Cell graph worker graph revision mismatch');
                 return;
               }
               for (const node of graph.nodes) {
@@ -94,21 +183,20 @@ export class CellGraphController {
               Object.freeze(graph.certificate);
               Object.freeze(graph);
             }
-            this.finish(result);
+            this.finish(id, result);
           } catch (error) {
-            this.cancel(
-              error instanceof Error ? error.message : 'Cell graph worker response failed',
-            );
+            fail(error instanceof Error ? error.message : 'Cell graph worker response failed');
           }
         };
-        worker.postMessage({
-          id,
-          revision: request.revision,
-          source,
-          maxSteps: request.maxSteps,
-        });
+        signal?.addEventListener('abort', abort, { once: true });
+        // Covers cancellation during source copying or Worker construction before listener setup.
+        if (signal?.aborted) {
+          abort();
+          return;
+        }
+        worker.postMessage({ id, revision, source, maxSteps });
       } catch (error) {
-        this.cancel(error instanceof Error ? error.message : 'Cell graph worker could not start');
+        fail(error instanceof Error ? error.message : 'Cell graph worker could not start');
       }
     });
   }
