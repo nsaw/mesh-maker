@@ -253,7 +253,7 @@ function buildNoiseParametersSection(): HTMLElement {
     },
     {
       label: 'Fractal',
-      options: [['fbm', 'FBM (Fractional Brownian)'], ['ridged', 'Ridged'], ['billow', 'Billow'], ['turbulence', 'Turbulence']],
+      options: [['ridged', 'Ridged'], ['billow', 'Billow']],
     },
     {
       label: 'Multi-Fractal',
@@ -324,7 +324,6 @@ function buildNoiseParametersSection(): HTMLElement {
   children.push(
     slider('frequency', 'Frequency (wave scale)', 0.01, 0.5, 0.005),
     slider('amplitude', 'Cut Depth (inches)', 0, Math.min(MAX_CUT_DEPTH_IN, STATE.baseThickness), 0.05),
-    slider('noiseExp', 'Noise Exponent (symmetric limiter)', 0.1, 3, 0.05),
     slider('offset', 'Vertical Offset', -2, 2, 0.05),
     seedRow,
   );
@@ -435,8 +434,8 @@ function buildPeakValleySection(): HTMLElement {
   description.textContent = 'Asymmetric control: shape peaks and valleys independently.';
   return buildSection('Peak / Valley Shaping', [
     description,
-    slider('peakExp', 'Peak Sharpness (>1 = crisper ridges)', 0.2, 4, 0.05),
-    slider('valleyExp', 'Valley Softness (<1 = broader valleys)', 0.1, 3, 0.05),
+    slider('peakExp', 'Peak Shape', 0.1, 4, 0.05),
+    slider('valleyExp', 'Valley Shape', 0.1, 3, 0.05),
     slider('valleyFloor', 'Valley Floor (0=deep, 1=flat)', 0, 1, 0.01),
   ], false, 'noise-only');
 }
@@ -449,8 +448,6 @@ function buildAdvancedNoiseSection(): HTMLElement {
     slider('distortion', 'Domain Warp / Distortion', 0, 2, 0.05),
     slider('warpFreq', 'Warp Frequency', 0.02, 0.4, 0.01),
     slider('warpCurl', 'Warp Curl (0=fold, 1=flow)', 0, 1, 0.05),
-    slider('contrast', 'Contrast', 0.1, 3, 0.05),
-    slider('sharpness', 'Sharpness', 0, 2, 0.05),
   ], false, 'noise-only');
 }
 

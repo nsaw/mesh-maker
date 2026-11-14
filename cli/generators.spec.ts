@@ -8,20 +8,20 @@ for (const seed of [0, 1, 1000, 1001, -1, 2147483647, 4294967295]) {
 }
 const a = new SimplexNoiseGen(1000), b = new SimplexNoiseGen(1001);
 let best = -1;
-for (let sy = -10; sy <= 10; sy++) for (let sx = -10; sx <= 10; sx++) {
+for (let sy = -30; sy <= 30; sy++) for (let sx = -30; sx <= 30; sx++) {
   let sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
-  const count = 4096;
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
-    const u = a.noise(i * .25, j * .25), v = b.noise(i * .25 + sx * .3, j * .25 + sy * .3);
+  const count = 1024;
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+    const u = a.noise(i * .5, j * .5), v = b.noise(i * .5 + sx * .1, j * .5 + sy * .1);
     sa += u; sb += v; aa += u * u; bb += v * v; ab += u * v;
   }
   best = Math.max(best, (ab - sa * sb / count) / Math.sqrt((aa - sa * sa / count) * (bb - sb * sb / count)));
 }
 assert(best <= .2, `seed cross-correlation ${best}`);
 function extrema(gen: { noise(x: number, y: number): number }): number {
-  const grid = Array.from({length: 135}, (_, j) => Array.from({length: 201}, (_, i) => gen.noise(i * 3.6 / 200, j * 2.4 / 134)));
+  const grid = Array.from({length: 267}, (_, j) => Array.from({length: 400}, (_, i) => gen.noise(i * 3.6 / 399, j * 2.4 / 266)));
   let total = 0;
-  for (let j = 1; j < 134; j++) for (let i = 1; i < 200; i++) {
+  for (let j = 1; j < 266; j++) for (let i = 1; i < 399; i++) {
     let lo = true, hi = true;
     for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
       if (!x && !y) continue;

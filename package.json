@@ -33,7 +33,8 @@
     "test:export-authority": "node scripts/test-export-authority.mjs",
     "test:ui-values": "node scripts/ui/values.spec.mjs",
     "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs",
-    "test:generators": "tsx cli/generators.spec.ts"
+    "test:generators": "tsx cli/generators.spec.ts",
+    "test:generator-migration": "tsx cli/generator-migration.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
