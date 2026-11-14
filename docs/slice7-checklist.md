@@ -48,6 +48,7 @@ must include the changed kernel identity. This metadata API does not alter sampl
 
 Extraction fixtures were refreshed from source checkpoint 109e268 after relative-plane
 integration. The capture script verifies every scalar hash before changing only
-relief hashes and records its source identity in the fixture. The pending near-tie
-parent requires final URL payload 21 and renewed source verification. Payload version
-is separate from the Simplex implementation tag and future query identity.
+relief hashes and records its source identity in the fixture. The near-tie parent is integrated with URL payload 21. Current worker, generator,
+near-tie and GH checks verify the joined source; broader gates, visuals, native
+regeneration and independent review remain open. Payload version is separate from
+the Simplex implementation tag and future query identity.
