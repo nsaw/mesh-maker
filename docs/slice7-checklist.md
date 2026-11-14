@@ -11,9 +11,9 @@ Start: 318526e. Rollback uses a reviewed revert, preserving other work.
 - [x] Integrate relative-plane relief and frozen original regression layouts from 109e268.
 - [x] Use controller failSync/acceptSync as the single synchronous/worker export authority.
 - [x] Advance preparation share-link payload to 21 for changed generation semantics.
-- [ ] Set final payload 22 after the pending near-tie parent.
-- [ ] Integrate the pending near-tie precision checkpoint.
-- [ ] Finish bounded migration, GH and UI gates, then freeze with normal hooks.
+- [x] Set payload 22 after integrating the near-tie parent. Slice 3e subsequently advances it to 23 for physical cell measurements.
+- [x] Integrate the near-tie precision checkpoint and its native finite-limit followups.
+- [x] Finish Slice 7 bounded migration, GH and UI gates and freeze with normal hooks. Slice 3e has its own separate gate and review boundary.
 - [ ] Complete final source gates, native acceptance, independent review and publication.
 
 Kernel capture source 3659938 precedes class substitution and curve folding.
