@@ -48,4 +48,8 @@ API does not change sampling. Final native and browser acceptance remain pending
 
 The relative-plane extraction refresh uses source checkpoint 4ed26f4. Its capture
 verifies scalar hashes unchanged before replacing relief hashes. The source identity
-is recorded separately from the future URL payload 22, kernel tag and query version.
+is recorded separately from the URL payload 22, kernel tag and query version.
+
+The exact nearest-order parent is integrated. The combined generator changes use URL
+payload 22. Final source verification, native regeneration and publication remain
+required; the earlier fixture capture identifies the reference used for migration.
