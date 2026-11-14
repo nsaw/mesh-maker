@@ -1,3 +1,4 @@
+import { captureExportSource } from './export-surface';
 import { syncRange } from './slider-utils';
 import { STATE, type MeshState } from './state';
 import { NOISE_SURFACE_KEYS } from './noise/surface';
@@ -114,8 +115,9 @@ export function buildCellEditor(): HTMLElement {
   const input = document.createElement('input'); input.type = 'file'; input.accept = '.mcproject'; input.id = 'cellProjectInput'; input.hidden = true;
   input.addEventListener('change', () => {
     const file = input.files?.[0]; input.value = ''; if (!file) return;
+    const sourceIsCurrent = captureExportSource();
     void (async () => {
-      if (!await reliefEditor.openFile(file)) throw new Error('Project changed while opening the file. Current work was kept.');
+      if (!await reliefEditor.openFile(file, () => sourceIsCurrent() === null)) throw new Error('Project changed while opening the file. Current work was kept.');
       STATE.mode = 'noise'; STATE.noiseType = 'voronoi-relief'; restoreReliefDocument();
       document.body.className = 'mode-noise';
       document.querySelectorAll<HTMLElement>('.mode-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.mode === 'noise'));

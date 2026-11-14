@@ -92,16 +92,16 @@ export class ReliefEditor {
     return this.openFile({size: new TextEncoder().encode(text).length, text: async () => text});
   }
   /** Selection owns the read and preflight phases, including when neither has committed yet. */
-  async openFile(file: {size: number; text(): Promise<string>}): Promise<boolean> {
+  async openFile(file: {size: number; text(): Promise<string>}, contextIsCurrent: () => boolean = () => true): Promise<boolean> {
     const epoch = this.epoch, sequence = ++this.importSequence;
     this.jobs.cancel(); this.busy = true; this.onChange();
     try {
       if (file.size > MAX_PROJECT_BYTES) throw new Error('Project exceeds the supported file size');
       const text = await file.text();
-      if (sequence !== this.importSequence || epoch !== this.epoch) return false;
+      if (sequence !== this.importSequence || epoch !== this.epoch || !contextIsCurrent()) return false;
       const candidate = parseReliefProject(text);
       await this.jobs.preflight(copyReliefProject(candidate));
-      if (sequence !== this.importSequence || epoch !== this.epoch || this.gesture) return false;
+      if (sequence !== this.importSequence || epoch !== this.epoch || this.gesture || !contextIsCurrent()) return false;
       if (this.history) this.history.replace(candidate, this.history.revision, true);
       else this.history = new ReliefProjectHistory(candidate);
       this.history.markSaved(this.history.captureSave());
