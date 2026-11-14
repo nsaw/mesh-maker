@@ -1,3 +1,4 @@
+import { noiseGeneration } from './noise/controller';
 import { MAX_CUT_DEPTH_IN, MAX_STOCK_THICKNESS_IN, MACHINE_TRAVEL_IN } from './sbp/types';
 import { STATE, DEFAULTS, RELIEF_LOCKED_KEYS, boardIsLinkBoard, reliefMasterActive, saveNoiseDims } from './state';
 import { cancelDrape, downloadDrapeRelief, drapeCarve, drapeControls, drapeStatusText, FIGURE_EXTENSIONS, generateDrape, loadFigureFile, onDrapeCarveChanged, onDrapeClothChanged, onDrapePoseChanged, restoreSizeAfterDrape } from './drape-ui';
@@ -7,7 +8,7 @@ import { RELIEF_EXTENSION, parseReliefMaster } from './relief-master';
 import type { ReliefMaster } from './relief-master';
 import { attachValueEdit, formatSliderValue } from './slider-utils';
 import { CNC_PRESETS, PROFILES, presetState } from './noise/presets';
-import { generateMesh, debouncedGenerate } from './mesh';
+import { generateMesh, debouncedGenerate, beginNoiseGesture, endNoiseGesture } from './mesh';
 import { buildSBPSection, wireSBPControls, syncSbpSafeZ, syncSbpSafeZIfStockMoved, updateEffectiveOffsetDisplay } from './sbp-export';
 import { updateExportControls } from './toolbar';
 import { estimateDepth } from './depth-estimate';
@@ -708,7 +709,27 @@ function wireControls(): void {
   // Sliders
   document.querySelectorAll<HTMLInputElement>('input[type="range"][data-key]').forEach(sl => {
     const key = sl.dataset.key!;
+    let pointerDown = false;
+    let completionTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearCompletion = (): void => {
+      if (completionTimer !== null) { clearTimeout(completionTimer); completionTimer = null; }
+    };
+    const finish = (): void => {
+      pointerDown = false;
+      endNoiseGesture(key);
+      clearCompletion();
+      if (!sl.isConnected || drapeControlEffect(key)) return;
+      if (STATE.mode === 'drape' && ['baseThickness', 'meshX', 'meshY'].includes(key)) return;
+      if (reliefMasterActive() && RELIEF_LOCKED_KEYS.has(key)) return;
+      debouncedGenerate(key, 'full');
+    };
+    sl.addEventListener('pointerdown', () => { pointerDown = true; clearCompletion(); beginNoiseGesture(key); });
+    sl.addEventListener('pointerup', finish);
+    sl.addEventListener('pointercancel', finish);
+    sl.addEventListener('lostpointercapture', () => { if (pointerDown) finish(); });
+    sl.addEventListener('change', finish);
     sl.addEventListener('input', () => {
+      if (!pointerDown) endNoiseGesture(key);
       // DRAPE owns its material thickness (drapeStock); baseThickness follows it there.
       if (STATE.mode === 'drape' && key === 'baseThickness') {
         const v = Math.min(DRAPE_STOCK_RANGE[1], Math.max(DRAPE_STOCK_RANGE[0], parseFloat(sl.value)));
@@ -780,7 +801,17 @@ function wireControls(): void {
       }
 
       if (key === 'meshX' || key === 'meshY') updateEffectiveOffsetDisplay();
-      debouncedGenerate(key);
+      debouncedGenerate(key, 'preview');
+      clearCompletion();
+      // Numeric edits, resets and programmatic inputs may emit no change or pointer-release event.
+      if (!pointerDown) {
+        const mode = STATE.mode;
+        const token = noiseGeneration.completionToken;
+        completionTimer = setTimeout(() => {
+          completionTimer = null;
+          if (STATE.mode === mode && sl.isConnected && (mode !== 'noise' || noiseGeneration.completionToken === token)) finish();
+        }, 180);
+      }
     });
 
     // Double-click slider to reset to default

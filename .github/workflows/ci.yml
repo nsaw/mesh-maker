@@ -32,6 +32,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:cli
       - run: npm run test:relief
+      - run: npm run test:noise-worker
       - run: npm run test:presets:geometry
       - run: npm run test:gh-parity
       - run: npm run test:depthmap
@@ -41,6 +42,8 @@ jobs:
       - run: npm run test:cut
       - run: npm run test:relief-master
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:noise-browser
 
   preset_export_list:
     name: Preset export matrix

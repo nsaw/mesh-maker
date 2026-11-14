@@ -1,3 +1,4 @@
+import { ensureFullNoiseSurface } from './mesh';
 import { STATE, activeMaster, stockTopIn } from './state';
 import { getReliefRidgeInfo } from './noise/relief-features';
 import { attachValueEdit } from './slider-utils';
@@ -292,13 +293,18 @@ function currentSbpSource(): unknown {
 }
 
 /** Main export entry point -- called from export.ts */
-export function doSBPExport(): void {
+export async function doSBPExport(): Promise<void> {
   // Material Z comes from the stock top (stockTopIn), so an uploaded STL waits for a pending drape
   // carve remap too, like every surface export (getExportSurface).
   if (drapeCarvePending()) { showToast(DRAPE_CARVE_PENDING, 6000); return; }
   if (SBP_STATE.stlBuffer) {
     exportFromSTL();
   } else {
+    const sourceMode = STATE.mode;
+    const blocked = await ensureFullNoiseSurface();
+    if (blocked || STATE.mode !== sourceMode) { showToast(blocked ?? 'The export source changed. Export again.', 6000); return; }
+    // An upload arriving while noise was generating is a new export source, never this job's source.
+    if (SBP_STATE.stlBuffer) { showToast('The export source changed. Export again.', 6000); return; }
     exportFromMesh();
   }
 }

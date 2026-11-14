@@ -1,3 +1,5 @@
+import { noiseGeneration } from './noise/controller';
+import { noiseSurfaceParams } from './noise/surface';
 import { STATE, activeMaster } from './state';
 import { drapeCarveFor } from './drape-controls';
 import { MIN_WATERTIGHT_THICKNESS } from './geometry';
@@ -10,6 +12,10 @@ import type { Heightmap } from './sbp/types';
  *  the generated grid. Returns a reason string when there is nothing exportable. `forToolpath`
  *  skips the watertight-only checks. */
 export function getExportSurface(forToolpath = false): ExportSurface | string {
+  if (STATE.mode === 'noise') {
+    const blocked = noiseGeneration.exportBlock(noiseSurfaceParams(STATE));
+    if (blocked) return blocked;
+  }
   const m = activeMaster();
   if (drapeCarvePending()) return DRAPE_CARVE_PENDING;
   // DRAPE exports only its relief: until the figure's relief exists, STATE.vertices can still hold the
