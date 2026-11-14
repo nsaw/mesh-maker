@@ -1,4 +1,4 @@
-import { verifyPresentationHistory, verifyVisibleSiteCap } from './presentation-regressions.mjs';
+import { installDeferredLayoutProbe, verifyDeferredLayoutRebuild, verifyPresentationHistory, verifyRootPaneTransitions, verifyVisibleSiteCap } from './presentation-regressions.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -96,12 +96,22 @@ try {
   const receipts = [];
   const output = process.env.MESHCRAFT_SCREENSHOTS;
   if (output) await mkdir(output, { recursive: true });
+  const deferredContext = await browser.newContext({ viewport: { width: 390, height: 664 } });
+  const deferred = await deferredContext.newPage();
+  await deferred.addInitScript(installDeferredLayoutProbe);
+  await deferred.route(/^https:\/\//, route => route.abort());
+  await deferred.goto(origin);
+  await deferred.waitForSelector('#selPreset', { state: 'attached' });
+  await verifyDeferredLayoutRebuild(deferred);
+  await deferredContext.close();
+  process.stdout.write('PASS rebuilds during deferred layout transitions\n');
   const historyContext = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true });
   const history = await historyContext.newPage();
   await history.route(/^https:\/\//, route => route.abort());
   await history.goto(origin);
   await history.waitForSelector('#selPreset', { state: 'attached' });
   await verifyPresentationHistory(history);
+  await verifyRootPaneTransitions(history);
   await verifyVisibleSiteCap(history);
   await historyContext.close();
   process.stdout.write('PASS task/mode breakpoint history, content clamps and visible site cap\n');

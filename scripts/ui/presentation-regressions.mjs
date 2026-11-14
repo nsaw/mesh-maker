@@ -70,6 +70,15 @@ export async function verifyPresentationHistory(page) {
     await pane(page, name);
     assert.equal(await position(page), amount, `${name} retains its sibling-pane scroll`);
   }
+  await pane(page, 'generator');
+  await scroll(page, 140);
+  await pane(page, 'sponsors');
+  await page.locator('.mode-tab[data-mode="noise"]').click();
+  assert.equal(await page.locator('#tab-generator').getAttribute('aria-selected'), 'true');
+  assert.equal(await position(page), 140, 'mode navigation reveals controls before restoring their scroll');
+  await pane(page, 'sponsors');
+  await page.locator('#btnSponsorsBack').click();
+  assert.equal(await position(page), 140, 'Sponsors Back restores the task before the legacy pane handler');
   for (const [mode, section, focus] of [
     ['depthmap', 'depth-map', 'sl_dmHeightScale'],
     ['drape', 'drape-cloth', 'sl_drapeClothRes'],
@@ -113,4 +122,93 @@ export async function verifyVisibleSiteCap(page) {
   assert.equal(await warning.getAttribute('role'), 'status');
   assert((await page.locator('body').innerText()).includes('Cells capped'), 'actual visible body text discloses the cap');
   assert.equal(await page.locator('#statsOverlay .stat-secondary').evaluateAll(rows => rows.every(row => getComputedStyle(row).display === 'none')), true);
+}
+
+/** All legacy root-pane entry points share capture, reveal, rebuild and restore ordering. */
+export async function verifyRootPaneTransitions(page) {
+  const tasks = [['shape', 'mesh-dimensions'], ['generator', 'layout'], ['view', 'view-controls'], ['export', 'sbp']];
+  for (const [task, section] of tasks) {
+    await page.locator('.mode-tab[data-mode="noise"]').click();
+    await pane(page, task);
+    await open(page, section);
+    if (task !== 'export') { await page.locator('#sheetHandle').press('Home'); await page.locator('#sheetHandle').press('ArrowUp'); }
+    const saved = await scroll(page, 100);
+    assert(saved > 0, `${task} Back test has real scroll`);
+    await pane(page, 'sponsors');
+    await page.locator('#btnSponsorsBack').click();
+    assert.equal(await page.locator(`#tab-${task}`).getAttribute('aria-selected'), 'true', `Back returns to ${task}`);
+    assert.equal(await position(page), saved, `${task} Back reveals before restoring`);
+    for (const [mode, label] of [['noise', 'Relief'], ['depthmap', 'Image'], ['drape', 'Drape']]) {
+      await pane(page, task);
+      await pane(page, 'sponsors');
+      await page.locator(`.mode-tab[data-mode="${mode}"]`).click();
+      if (mode === 'drape') await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
+      assert.equal(await page.locator('#controlsPane').isVisible(), true);
+      assert.equal(await page.locator('#sponsorsPane').isVisible(), false);
+      assert.equal(await page.locator(`#tab-${task}`).getAttribute('aria-selected'), 'true', `${mode} keeps the independent ${task} task`);
+      assert.equal(await page.locator(`[data-control-pane="${task}"]`).getAttribute('data-mobile-hidden'), 'false');
+      assert.equal(await page.locator('#tab-generator').textContent(), label);
+    }
+  }
+  await resize(page, 1440, 900);
+  for (const mode of ['noise', 'depthmap', 'drape']) {
+    await page.locator(`.mode-tab[data-mode="${mode}"]`).click();
+    if (mode === 'drape') await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
+    await page.locator('#sl_resolution').focus();
+    await page.locator('#sl_resolution').evaluate(element => { window.rootPaneControl = element; });
+    const saved = await scroll(page, 100);
+    await page.locator('#btnSponsors').click();
+    assert.equal(await page.locator('#sponsorsPane').isVisible(), true);
+    await page.locator('#btnSponsorsBack').click();
+    assert.equal(await position(page), saved, `desktop ${mode} Controls/Sponsors scroll`);
+    assert.equal(await page.evaluate(() => document.activeElement === window.rootPaneControl), true, `desktop ${mode} restores the canonical focused control`);
+    await page.locator('#btnSponsors').click();
+    await page.locator(`.mode-tab[data-mode="${mode}"]`).click();
+    assert.equal(await page.locator('#controlsPane').isVisible(), true);
+    assert.equal(await page.locator('#sponsorsPane').isVisible(), false);
+    assert.equal(await page.locator('body').getAttribute('class'), `mode-${mode}`);
+  }
+  await page.locator('.mode-tab[data-mode="noise"]').click();
+  await resize(page, 390, 664);
+}
+
+/** Defer only the app's query-change callback, exposing the rebuild-before-CSS-switch phase. */
+export function installDeferredLayoutProbe() {
+  const add = MediaQueryList.prototype.addEventListener;
+  MediaQueryList.prototype.addEventListener = function(type, listener, options) {
+    if (type !== 'change' || this.media !== '(max-width: 900px)') return add.call(this, type, listener, options);
+    return add.call(this, type, event => {
+      window.releaseLayoutChange = () => {
+        delete window.releaseLayoutChange;
+        listener.call(this, event);
+      };
+    }, options);
+  };
+}
+
+export async function verifyDeferredLayoutRebuild(page) {
+  await pane(page, 'generator');
+  await open(page, 'noise-parameters');
+  await page.selectOption('#selNoiseType', 'voronoi-relief');
+  await open(page, 'layout');
+  await scroll(page, 300);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForFunction(() => Boolean(window.releaseLayoutChange));
+  assert.equal(await page.locator('body').getAttribute('data-mobile-layout'), 'true');
+  await page.locator('#btnOverflow').click();
+  await page.locator('#btnResetCamera').click();
+  assert.equal(await position(page), 300, 'pending desktop query keeps the applied phone snapshot during rebuild');
+  assert.equal(await page.locator('#generatorPane').getAttribute('role'), 'tabpanel');
+  await page.evaluate(() => window.releaseLayoutChange());
+  await page.waitForFunction(() => document.body.dataset.mobileLayout === 'false');
+  const desktopScroll = await scroll(page, 35);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.waitForFunction(() => Boolean(window.releaseLayoutChange));
+  await page.locator('#btnResetCamera').click();
+  assert.equal(await page.locator('#layout-section-body-toggle').getAttribute('aria-expanded'), 'true', 'pending phone query does not apply mobile accordion rules to desktop');
+  assert.equal(await position(page), desktopScroll);
+  await page.evaluate(() => window.releaseLayoutChange());
+  await page.waitForFunction(() => document.body.dataset.mobileLayout === 'true');
+  assert.equal(await position(page), 300);
+  assert.equal(await page.locator('#layout-section-body-toggle').getAttribute('aria-expanded'), 'true');
 }
