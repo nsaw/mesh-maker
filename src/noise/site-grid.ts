@@ -111,6 +111,32 @@ export class SiteGrid {
     return result.sort((a, b) => a.index - b.index);
   }
 
+  /** Exact capped bisector minimum. In the stretched Euclidean metric,
+   * bij >= (Fj-F1)/2, so the radius F1+2B contains every possible improvement. */
+  boundaryDistance(x: number, y: number, owner: number, nearest: number, bound: number,
+    cosA = 1, sinA = 0, scale = 1): number {
+    return this.boundaryNeighborhood(x, y, owner, nearest, bound, cosA, sinA, scale).distance;
+  }
+
+  /** One complete traversal can also supply the compact field support. */
+  boundaryNeighborhood(x: number, y: number, owner: number, nearest: number, bound: number,
+    cosA = 1, sinA = 0, scale = 1, supportRadius = 0): {distance: number; candidates: Array<{index: number; distance: number}>} {
+    const margin = 64 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), nearest, bound) * Math.max(1, scale);
+    const candidates = this.withinRadius(x, y, Math.max(supportRadius, nearest + 2 * bound + margin), cosA, sinA, scale);
+    for (const candidate of candidates) {
+      if (candidate.index === owner) continue;
+      const dx = this.sites[owner].x - this.sites[candidate.index].x;
+      const dy = this.sites[owner].y - this.sites[candidate.index].y;
+      const separation = scale <= 1.0001 ? Math.hypot(dx, dy)
+        : Math.hypot((dx * cosA + dy * sinA) * scale, -dx * sinA + dy * cosA);
+      // Coincident stable IDs contribute to fields, but define no separating plane.
+      if (separation === 0) continue;
+      const distance = Math.max(0, (candidate.distance - nearest) * (candidate.distance + nearest) / (2 * separation));
+      bound = Math.min(bound, distance);
+    }
+    return {distance: bound, candidates};
+  }
+
   nearestOwner(x: number, y: number): number {
     return this.query(x, y, 1, 0, 1, true).idx;
   }

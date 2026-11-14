@@ -1,3 +1,4 @@
+import './relief-support.spec';
 /** Junction-limit and rejected-generation regressions through production paths. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

@@ -189,6 +189,24 @@ class _SiteGrid(object):
                         result.append((index, d))
         return sorted(result, key=lambda item: item[0])
 
+    def boundary_distance(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0):
+        return self.boundary_neighborhood(x, y, owner, nearest, bound, cos_a, sin_a, scale)[0]
+
+    def boundary_neighborhood(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0, support_radius=0.0):
+        margin = 64 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), nearest, bound) * max(1.0, scale)
+        candidates = self.within_radius(x, y, max(support_radius, nearest + 2 * bound + margin), cos_a, sin_a, scale)
+        for index, distance in candidates:
+            if index == owner:
+                continue
+            dx = self.sites[owner][0] - self.sites[index][0]
+            dy = self.sites[owner][1] - self.sites[index][1]
+            separation = math.sqrt(dx * dx + dy * dy) if scale <= 1.0001 else math.sqrt(((dx * cos_a + dy * sin_a) * scale) ** 2 + (-dx * sin_a + dy * cos_a) ** 2)
+            if separation == 0.0:
+                continue  # Coincident IDs have no separating plane; keep their field weights.
+            plane = max(0.0, (distance - nearest) * (distance + nearest) / (2.0 * separation))
+            bound = min(bound, plane)
+        return bound, candidates
+
     def nearest(self, x, y, distance_limit=float('inf')):
         if x != x or y != y or abs(x) > self.MAX_COORDINATE or abs(y) > self.MAX_COORDINATE:
             raise ValueError('Site query coordinates exceed supported numeric range')

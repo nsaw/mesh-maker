@@ -152,6 +152,38 @@ class SiteGridTests(unittest.TestCase):
             result = Noise(0)._junction_fields(candidates, 0., values, values)
             self.assertEqual(result, (sum(values)/count, sum(values)/count))
 
+    def test_complete_bisector_planes(self):
+        rng = random.Random(3147)
+        sites = [[rng.uniform(-4, 4), rng.uniform(-4, 4)] for _ in range(100)]
+        grid = Grid.from_sites(sites)
+        for scale in [1., 1.7, 4.]:
+            c = math.cos(.73); s = math.sin(.73)
+            for _ in range(150):
+                x = rng.uniform(-4, 4); y = rng.uniform(-4, 4)
+                transformed = [[(p[0]*c+p[1]*s)*scale, -p[0]*s+p[1]*c] for p in sites]
+                q = [(x*c+y*s)*scale, -x*s+y*c]
+                distances = [math.hypot(q[0]-p[0], q[1]-p[1]) for p in transformed]
+                owner_index = min(range(len(sites)), key=lambda i: (distances[i], i))
+                owner_point = transformed[owner_index]; minimum = 8.
+                for point in transformed:
+                    separation = math.hypot(point[0]-owner_point[0], point[1]-owner_point[1])
+                    if separation == 0.:
+                        continue
+                    numerator = sum((point[i]-q[i])**2-(owner_point[i]-q[i])**2 for i in [0, 1])
+                    minimum = min(minimum, max(0., numerator/(2*separation)))
+                actual = grid.boundary_distance(x, y, owner_index, distances[owner_index], 8., c, s, scale)
+                self.assertAlmostEqual(actual, minimum, places=12)
+        for points, expected in [([[0.,0.],[0.,0.],[2.,0.]],1.), ([[0.,0.]]*9,8.),
+                                 ([[0.,0.],[1e-12,0.],[2.,0.]],5e-13)]:
+            coincident = Grid.from_sites(points)
+            self.assertEqual(coincident.nearest(0.,0.),0)
+            self.assertEqual(coincident.boundary_distance(0.,0.,0,0.,8.),expected)
+        observed = CountingSites([[float(i),float(j)] for j in range(64) for i in range(64)])
+        sparse = Grid(observed,1.,(0.,0.,64.,64.)); observed.reads = 0
+        for i in range(100):
+            sparse.boundary_distance(float(i%60),float(i%60),i%60*65,0.,.5)
+        self.assertLess(observed.reads,100*100)
+
     def test_sequential_moves_and_ties(self):
         sites = [[0., 0.], [2., 0.], [1., 2.]]
         grid = Grid(sites, .3, (0., 0., 3., 3.))

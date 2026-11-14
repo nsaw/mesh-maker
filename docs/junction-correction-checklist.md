@@ -37,3 +37,9 @@ author work resumed; its incomplete receipt and logs are preserved under /tmp.
 - [x] Audit all owner-dependent junction branches in both samplers and builder.
 - [x] Add mixed collapsed/retained crown and continuous-amplitude regressions.
 - [ ] Run revised geometry through full relief, mirror, mutation and frozen gates.
+
+- [x] Replace every residual fixed-rank field with complete smooth support.
+- [x] Use exact sparse bisector candidates in both passes, with independent all-site oracles.
+- [x] Preserve coincident IDs and skip only zero separating planes.
+- [x] Copy the approved strict-basin/sharp-dip separation and its controls from 386821c.
+- [ ] Freeze final rank-support source, complete gates and inspect all four relief comparisons.

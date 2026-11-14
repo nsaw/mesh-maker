@@ -1,44 +1,79 @@
-# Relief junction branch audit
+# Relief ownership and complete support
 
-The a985181 cold probe found a persistent crown jump at the actual triple
-(0.39537742389626745, 0.4955797323410449). The owner-specific radius clipped
-one crest to zero while another retained a positive crest. The binary crown
-activation then preserved unequal height limits. Blending depth multipliers alone
-was insufficient.
+The cold reviews found three related defects: fixed-rank cell means changed at
+outer membership ties; owner-specific clipped crown activation changed at true
+junctions; residual third/fourth edge fields changed inside ordinary cells. A
+separate all-site oracle disproved the nearest-four bisector approximation.
 
-The shared mechanism now carries static depth, slope budget, geometry radius and
-seam scale through the same normalized compact support. Radius also has symmetric
-pair support at ordinary shared edges. The crown's amplitude grows continuously
-from zero to full strength over the physical minimum crown span. This changes the
-crown amplitude of narrow bands; it does not preserve the former relief shape.
+## Structural rule
 
-| Owner-dependent input or branch | Limit and treatment |
+Point ranks select the stable lower-ID owner and continuous F1/F3 order
+statistics. Competitor ranks may seed a boundary upper bound; they do not define
+final field membership or the final boundary minimum.
+
+Static depth, slope budget, geometry radius, seam scale and shared strength are
+normalized fields over every site inside `2.08 * max(F1, 1e-9)`. Their smooth
+weights vanish at the support boundary. This rule applies throughout cells,
+including ordinary owner edges and interior rank transitions. Distinct IDs at the
+same position retain equal positive weights. The positive self weight prevents
+an empty support or arbitrary-owner fallback.
+
+Shared strength now interpolates per-site strengths. This intentionally replaces
+independent per-edge strength hashes with a continuous site-supported field.
+Ordered owner-to-site side hashes remain, averaged over the same complete support
+including the owner itself. Their difference from shared strength is multiplied
+by a boundary-vanishing owner fade. This retains asymmetric interior wall character
+without allowing owner changes to alter nonzero boundary heights.
+
+## Exact capped boundary distance
+
+Both passes minimize all potentially constraining bisectors. In the actual
+stretched/rotated Euclidean coordinates, triangle inequality gives
+`bij = (Fj-F1)(Fj+F1)/(2 Dij) >= (Fj-F1)/2`. A seeded bound B excludes only
+competitors beyond `F1+2B`, enlarged for floating-point rounding. The sparse bucket
+query visits every remaining candidate. Positive separating distances are not
+replaced by a denominator floor. Identical positions have no separating plane;
+only those planes are omitted, preserving IDs, pins, field weights and lower-ID
+ownership. The existing panel-size cap remains the degenerate one-site fallback.
+The independent oracle evaluates all transformed planes without this pruning rule.
+
+## Consumer audit
+
+| Consumer | Ownership and boundary rule |
 |---|---|
-| Nearest owner, competitors and bisector denominator floor | The boundary distance tends to zero from every incident owner. Missing competitors use the panel-diagonal cap. No new nearest-rank support is used for nonvanishing junction fields. |
-| Pass-1 mean radius and unsampled-cell spacing fallback | These remain per-site estimates used in static depth. The depth and slope multipliers are blended before height composition. |
-| Pass-1 maximum bisector radius, minimum 0.01 | The clamped radii now share pair support and complete junction support before geometric clipping. The owner radius still determines the interior-to-boundary blend, whose owner contribution tends to one half at an edge. |
-| Per-cell depth tier and slope-budget minimum/saturation | Precomputed unchanged, then shared before multiplication. The slope budget still uses the original per-cell estimate. |
-| Ordered edge-side hash and per-cell seam hash | Edge-side approaches the continuous wall field; seam scale uses the same compact support. Wall width and profile-family interpolation therefore have shared junction inputs. |
-| Wall noise, junction width flare, density-gradient and radial width modifiers | Spatial fields and global controls. Their clamps apply after shared inputs; all incident owners evaluate the same junction limit. |
-| Crest minimum/maximum, remaining-radius clipping | Clip the shared effective radius, retaining the 0.6-radius ceiling and resolvable wall remainder. Diagnostics inspect this actual final clipped width, including true zero-width collapse. |
-| Minimum wall span and remaining-radius minimum | Continuous max operations on shared junction inputs. The 0.3-inch wall floor remains. |
-| Bowl zero clamp, floor saturation/fillet and profile family | Continuous functions of boundary distance and shared geometry. Every profile has bowl height zero at a noninverted junction. Seam sharpness remains a continuous mixture. |
-| Dissolution | Its junction gate reaches zero before the junction limit. Shared crest strength controls the remainder. |
-| Cushion activation, size/coverage thresholds, site field and membrane normalization | Cushion pixels require bowl ratio above 1.25. The junction ratio tends to zero, leaving a neighborhood without cushion contribution. Per-cell fields and normalization remain interior-only. |
-| Tilt direction/radius/clamp and bowl-positive branch | The owner-dependent tilt is multiplied by the boundary-vanishing owner fade. The positive-bowl branch therefore has matching zero tilt limits. |
-| Inversion, crest noise and junction lift | Inversion is a global control. Crest/lift use shared slope, shared bowl limit and continuous spatial fields. |
-| Crown activation, minimum span and amplitude | Global wall enable remains. No owner-width activation predicate remains. Smooth amplitude is zero at collapsed width; crown distance falloff is zero at its support boundary. Both use shared radius-derived width. |
-| Stock-plane cap, void gate, final output clamp | Continuous scalar functions after composition. The nonfinite fallback remains an exceptional numeric guard, not a continuity repair. |
+| Pass-1 mean radius and unsampled-cell spacing fallback | Per-site estimates feed static depth; complete support blends them before composition. |
+| Pass-1 maximum bisector radius and minimum 0.01 | Exact capped plane minimum supplies each estimate; complete field support supplies final geometric radius. |
+| Depth tier and slope minimum/saturation | Precomputed per site, unchanged, then interpolated through complete support. |
+| Side/shared strength and seam scale | No final fixed-rank neighbor fields remain. Ordered side residual vanishes at owner boundaries. |
+| Crest clipping and wall minimum | Apply continuous min/max operations after shared inputs. Diagnostics inspect actual final clipped width, including true zero-width collapse. The physical wall-span floor remains. |
+| Bowl zero clamp, floor saturation/fillet, profile and sharp seams | Continuous functions of exact boundary distance and shared geometry. The noninverted bowl tends to zero at every owner edge. |
+| F3 junction proximity, width flare, dissolution and lift | F3 is a continuous order statistic even when its identity changes. Spatial fields and clamps do not use the discarded rank IDs. |
+| Tilt direction, radius and clamp | Owner-dependent residual is multiplied by the boundary-vanishing fade. |
+| Cushion size/coverage, site field and membrane normalization | Cushion pixels require bowl ratio above 1.25. Boundary ratio tends to zero, leaving a corridor without cushion contribution. Per-cell normalization remains interior-only. |
+| Crown activation and minimum span | Global wall enable only. Crown amplitude grows smoothly from zero over the minimum physical span; the distance falloff reaches zero at its support boundary. Narrow-band amplitudes intentionally change. |
+| Inversion, crest noise, stock cap, void gate and output clamp | Global controls or continuous scalar functions after composition. The nonfinite fallback is an exceptional numeric guard, not a continuity repair. |
 
-The TypeScript and canonical Python implement these same stages. The builder
-literal mirrors canonical Python. The native geometry alternative has a distinct
-algorithm and is not claimed to share this sampler's geometry.
+TypeScript, canonical Python and the builder literal implement this rule. The
+native geometry alternative retains its distinct sampler; its embedded index
+helper matches canonical source without claiming web geometry parity.
 
-`cli/relief-junction.spec.ts` retains the original triple, four-cell, domed and
-outer-membership thresholds. It adds the reported mixed-band triple across all
-profiles, sharp seams, domes, lift, depth/crest variation, cushions and disabled
-walls, plus crown-amplitude limits at collapse and the former activation threshold.
-The mutation gate separately restores owner-only radius and the binary crown
-amplitude. Existing static, slope and shared-field negative controls remain.
+## Validation
 
-Native runtime and browser acceptance remain root-owned gates.
+`cli/relief-support.spec.ts` covers the reported interior rank switch, ordinary
+owner edges, anisometric all-site plane oracles, the seventh-ranked constraining
+site, coincident and nearly coincident positions, and sparse read bounds.
+`cli/relief-junction.spec.ts` preserves the prior triple, quad, domed, mixed-band,
+outer-membership and crown-amplitude assertions and full-grid Python comparisons.
+The mutation gate rejects owner-only fields, binary crown activation, fixed-rank
+strength/side substitutions and incomplete bisector candidates. The side mutation
+fails the rank-switch test; the strength mutation fails ordinary owner-edge tests.
+An owned b60 archive reproduces the original rank-switch jump independently.
+
+The previously approved basin-predicate separation is copied from 386821c without
+changing its controls: strict basins require at least five, sharp dips remain at
+most 1200, and flat, dense-sliver and smooth-bowl controls distinguish the meanings.
+Strict basins test local topology; the 0.03-neighbor-mean deficit tests sharpness.
+Crossing, coverage, slope and convergence assertions retain their thresholds.
+
+Browser comparison images, full export gates and native acceptance are separate
+receipts. Root owns independent visual review and native publication.

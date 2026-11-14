@@ -207,6 +207,24 @@ class _SiteGrid(object):
                         result.append((index, d))
         return sorted(result, key=lambda item: item[0])
 
+    def boundary_distance(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0):
+        return self.boundary_neighborhood(x, y, owner, nearest, bound, cos_a, sin_a, scale)[0]
+
+    def boundary_neighborhood(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0, support_radius=0.0):
+        margin = 64 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), nearest, bound) * max(1.0, scale)
+        candidates = self.within_radius(x, y, max(support_radius, nearest + 2 * bound + margin), cos_a, sin_a, scale)
+        for index, distance in candidates:
+            if index == owner:
+                continue
+            dx = self.sites[owner][0] - self.sites[index][0]
+            dy = self.sites[owner][1] - self.sites[index][1]
+            separation = math.sqrt(dx * dx + dy * dy) if scale <= 1.0001 else math.sqrt(((dx * cos_a + dy * sin_a) * scale) ** 2 + (-dx * sin_a + dy * cos_a) ** 2)
+            if separation == 0.0:
+                continue  # Coincident IDs have no separating plane; keep their field weights.
+            plane = max(0.0, (distance - nearest) * (distance + nearest) / (2.0 * separation))
+            bound = min(bound, plane)
+        return bound, candidates
+
     def nearest(self, x, y, distance_limit=float('inf')):
         if x != x or y != y or abs(x) > self.MAX_COORDINATE or abs(y) > self.MAX_COORDINATE:
             raise ValueError('Site query coordinates exceed supported numeric range')
@@ -580,9 +598,11 @@ class VoronoiReliefNoise(object):
         for candidate, distance in candidates:
             ratio = distance / max(nearest, 1e-9)
             weight = (1.0 - self._smoothstep(2.0 / 0.98 - 1.0, 2.08, ratio)) ** 2
+            if weight == 0.0:
+                continue
             weight_sum += weight
             for i in range(len(fields)):
-                sums[i] += weight * fields[i][candidate]
+                sums[i] += weight * (fields[i](candidate) if callable(fields[i]) else fields[i][candidate])
         if not weight_sum > 0.0 or any(v != v or abs(v) == float('inf') for v in sums):
             raise ValueError('Junction support must have positive finite weights and fields')
         return tuple(value / weight_sum for value in sums)
@@ -1065,35 +1085,24 @@ class VoronoiReliefNoise(object):
                     wx_arr[idx0] = qx; wy_arr[idx0] = qy
                 else:
                     wx_arr[idx0] = x; wy_arr[idx0] = y
-        # Exact boundary distance (v18.1). (F2−F1)/2 is exact only on the two-site axis —
-        # the true distance to the shared Voronoi boundary is the bisector distance
-        # (Fk² − F1²)/(2·|sk − s1|), minimized over the two nearest competitors. Its level
-        # sets are TRUE inset polygons of the cell. Measured in the same (an)isotropic
-        # metric as the F-distances; capped at the panel diagonal so degenerate one-site
-        # panels stay finite.
+        # Competitor ranks seed a bound, never the final bisector support.
         db_cap = p['mesh_x'] + p['mesh_y']
+        junction_grid = _SiteGrid.from_sites(sites)
         def site_dist(a, b):
             dx = sites[a][0] - sites[b][0]; dy = sites[a][1] - sites[b][1]
-            if aniso_scale <= 1.0001:
-                return math.sqrt(dx * dx + dy * dy)
-            xr = dx * cosA + dy * sinA
-            yr = -dx * sinA + dy * cosA
-            return math.sqrt((xr * aniso_scale) ** 2 + yr * yr)
-        # Minimized over the THREE nearest competitors: Fk ordering does not strictly
-        # order bisector distances (the |sk - s1| denominator varies); the third covers
-        # cell-corner regions and 4-degree vertices.
-        def boundary_dist(f1, f2, f3, f4, owner, i2, i3, i4):
-            db = db_cap
-            if i2 >= 0 and f2 != float('inf'):
-                d = (f2 * f2 - f1 * f1) / (2.0 * max(1e-9, site_dist(owner, i2)))
-                if d < db: db = d
-            if i3 >= 0 and f3 != float('inf'):
-                d = (f3 * f3 - f1 * f1) / (2.0 * max(1e-9, site_dist(owner, i3)))
-                if d < db: db = d
-            if i4 >= 0 and f4 != float('inf'):
-                d = (f4 * f4 - f1 * f1) / (2.0 * max(1e-9, site_dist(owner, i4)))
-                if d < db: db = d
-            return db
+            return math.sqrt(dx * dx + dy * dy) if aniso_scale <= 1.0001 else math.sqrt(((dx * cosA + dy * sinA) * aniso_scale) ** 2 + (-dx * sinA + dy * cosA) ** 2)
+        def boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4):
+            bound = db_cap
+            for distance, index in [(f2, i2), (f3, i3), (f4, i4)]:
+                if index < 0 or distance == float('inf'):
+                    continue
+                separation = site_dist(owner, index)
+                if separation > 0.0:
+                    bound = min(bound, max(0.0, (distance - f1) * (distance + f1) / (2.0 * separation)))
+            return bound
+        def boundary_dist(f1, f2, f3, f4, owner, i2, i3, i4, x, y):
+            return junction_grid.boundary_distance(x, y, owner, f1,
+                boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4), cosA, sinA, aniso_scale)
         # Pass 1: accumulate mean F1 per site to derive per-cell radius (in the warped
         # metric — the same one Pass 2 normalizes with).
         # v18: per-cell INRADIUS = max distance-to-shared-boundary observed in the cell —
@@ -1105,7 +1114,7 @@ class VoronoiReliefNoise(object):
         for idx0 in range(rows * cols):
             f1, f2, f3, f4, idx, idx2, idx3, idx4 = self._nearest_three(sites, wx_arr[idx0], wy_arr[idx0], cosA, sinA, aniso_scale)
             radius_sum[idx] += f1; radius_n[idx] += 1
-            db = boundary_dist(f1, f2, f3, f4, idx, idx2, idx3, idx4)
+            db = boundary_dist(f1, f2, f3, f4, idx, idx2, idx3, idx4, wx_arr[idx0], wy_arr[idx0])
             if db > inradius[idx]: inradius[idx] = db
         for k in range(n_sites):
             sites[k][2] = (radius_sum[k] / radius_n[k]) * 2.0 if radius_n[k] > 0 else p['cell_size']
@@ -1128,7 +1137,6 @@ class VoronoiReliefNoise(object):
         depth_variation = max(0.0, min(1.0, p.get('depth_variation', 0.0)))
         junction_lift = max(0.0, min(1.0, p.get('junction_lift', 0.0)))
         wall_noise_gen = SimplexNoise(seed + 17 + 83) if wall_frac > 0 else None
-        junction_field_gen = wall_noise_gen if wall_noise_gen is not None else SimplexNoise(seed + 17 + 83)
         wall_noise_freq = 0.45 / max(0.2, p['cell_size'])
         crest_variation = max(0.0, min(1.0, p.get('crest_variation', 0.0)))
         crest_gen = SimplexNoise(seed + 17 + 97) if crest_variation > 0 else None
@@ -1165,7 +1173,7 @@ class VoronoiReliefNoise(object):
         inv2s2_radial = 1.0 / (2.0 * sigma_radial * sigma_radial)
         geometry_radius = [max(0.01, radius) for radius in inradius]
         seam_scale = [1.0 + (self._cell_hash01(k, seed + 29) - 0.5) * 0.8 * depth_variation for k in range(n_sites)]
-        junction_grid = _SiteGrid.from_sites(sites)
+        shared_strength = [self._cell_hash01(k, seed + 53) for k in range(n_sites)]
         out = [0.0] * (cols * rows)
         # v23 membrane-cushion buffers: the crown SHAPE comes from a per-cell membrane
         # solve after this pass (Poisson, u=0 clamped at the gutter ring, composed
@@ -1201,64 +1209,19 @@ class VoronoiReliefNoise(object):
                 # measured inradius, so the wall spans the FULL territory from the shared
                 # boundary to the inset floor: every interior point is crest, wall, or
                 # floor — no neutral gaps. q = d_b/w: 0 at the boundary, 1 at the floor edge.
-                # Per-competitor bisector distances (also feed the exact boundary distance).
-                db2 = ((f2 * f2 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx2)))) if (idx2 >= 0 and f2 != float('inf')) else db_cap
-                db3 = ((f3 * f3 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx3)))) if (idx3 >= 0 and f3 != float('inf')) else db_cap
-                db4 = ((f4 * f4 - f1 * f1) / (2.0 * max(1e-9, site_dist(idx, idx4)))) if (idx4 >= 0 and f4 != float('inf')) else db_cap
-                db = min(db2, db3, db4)
-                owner_inr = geometry_radius[idx]
-                # Scale-free junction proximity: (F3-F1)/(F3+F1) -> 0 at three-way corners.
-                # With fewer than three sites there is no junction anywhere — jn stays 0.
-                if f3 == float('inf'):
-                    jn = 0.0
-                else:
-                    jn = 1.0 - min(1.0, (f3 - f1) / max(1e-9, f3 + f1))
+                radius = 2.08 * max(f1, 1e-9)
+                db, candidates = junction_grid.boundary_neighborhood(qx, qy, idx, f1,
+                    boundary_seed(f1, f2, f3, f4, idx, idx2, idx3, idx4), cosA, sinA, aniso_scale, radius)
+                jn = 1.0 - min(1.0, (f3 - f1) / max(1e-9, f3 + f1)) if f3 != float('inf') else 0.0
                 jn_s = self._smoothstep(0.65, 0.98, jn)
-                # v21 PER-EDGE FIELDS, blended between the two nearest edges by relative
-                # bisector distance (edge identity switches at corner rays — unblended
-                # values would jump there and render cliffs along every cell corner).
-                nb2 = idx2 if idx2 >= 0 else idx
-                nb3 = idx3 if idx3 >= 0 else nb2
-                e2_side = self._edge_hash01(idx, nb2, seed + 59)
-                e2_shared = self._edge_hash01(min(idx, nb2), max(idx, nb2), seed + 53)
-                e3_side = self._edge_hash01(idx, nb3, seed + 59)
-                e3_shared = self._edge_hash01(min(idx, nb3), max(idx, nb3), seed + 53)
-                # Symmetric interpolation: bisector distances need not preserve the F2/F3
-                # ordering, so the signed ratio must map both ways.
-                edge_ratio = (db3 - db2) / max(1e-9, db3 + db2)
-                if edge_ratio >= 0.0:
-                    edge_mix = 0.5 + 0.5 * self._smoothstep(0.0, 0.3, edge_ratio)
-                else:
-                    edge_mix = 0.5 - 0.5 * self._smoothstep(0.0, 0.3, -edge_ratio)
-                pair_side = edge_mix * e2_side + (1.0 - edge_mix) * e3_side
-                pair_shared = edge_mix * e2_shared + (1.0 - edge_mix) * e3_shared
-                wall_field_noise = junction_field_gen.noise(x * wall_noise_freq, y * wall_noise_freq) if wall_noise_gen is not None or jn_s > 0.0 else 0.0
-                junction_shared = max(0.0, min(1.0, 0.5 + 0.5 * wall_field_noise))
-                edge_shared = self._junction_blend(pair_shared, junction_shared, jn_s)
-                edge_side = self._junction_blend(pair_side, junction_shared, jn_s)
-                # Dissolution fades near junction corners (pairwise blend is ill-conditioned
-                # there; physically, references dissolve boundaries MID-EDGE, nodes survive).
+                static_mul_blended, slope_blended, inr, seam, edge_shared, local_side = self._junction_fields(
+                    candidates, f1, static_mul, slope_mul, geometry_radius, seam_scale, shared_strength,
+                    lambda index: self._edge_hash01(idx, index, seed + 59))
+                owner_fade = min(1.0, db / max(1e-6, 0.35 * inr))
+                edge_side = edge_shared + owner_fade * (local_side - edge_shared)
+                wall_field_noise = wall_noise_gen.noise(x * wall_noise_freq, y * wall_noise_freq) if wall_noise_gen is not None else 0.0
                 dissolve = ((1.0 - self._smoothstep(0.06, 0.3, edge_shared)) * self.EDGE_DISSOLVE_MAX
                             * (1.0 - self._smoothstep(0.45, 0.75, jn)))
-                # v21.1 blended static depth multiplier + boundary-fading tilt weight.
-                owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * owner_inr))
-                nb_mul = edge_mix * static_mul[nb2] + (1.0 - edge_mix) * static_mul[nb3]
-                junction_static = static_mul[idx]; junction_slope = slope_mul[idx]
-                junction_radius = owner_inr; junction_seam = seam_scale[idx]
-                if jn_s > 0.0:
-                    radius = 2.08 * max(f1, 1e-9)
-                    candidates = junction_grid.within_radius(qx, qy, radius, cosA, sinA, aniso_scale)
-                    junction_static, junction_slope, junction_radius, junction_seam = self._junction_fields(
-                        candidates, f1, static_mul, slope_mul, geometry_radius, seam_scale)
-                static_mul_blended = self._junction_blend(owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul,
-                    junction_static, jn_s)
-                nb_slope = edge_mix * slope_mul[nb2] + (1.0 - edge_mix) * slope_mul[nb3]
-                slope_blended = self._junction_blend(owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope,
-                    junction_slope, jn_s)
-                owner_fade = max(0.0, 2.0 * owner_mix - 1.0)
-                neighbor_radius = edge_mix * geometry_radius[nb2] + (1.0 - edge_mix) * geometry_radius[nb3]
-                inr = self._junction_blend(owner_mix * owner_inr + (1.0 - owner_mix) * neighbor_radius, junction_radius, jn_s)
-                seam = self._junction_blend(seam_scale[idx], junction_seam, jn_s)
                 # Ridge crest band: a physical plateau on the shared boundary. The plateau
                 # width SWINGS along each edge with the wall-noise field (chunky-to-thin
                 # ridges) and widens toward junctions.
