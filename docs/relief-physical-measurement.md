@@ -55,3 +55,21 @@ a rejected control, not the production correction. The accepted source keeps 80.
 hooks and immutable broader gates still need their receipts. Incompatible URL
 payloads advance to 23 because relief geometry now follows fixed physical
 measurements. The seed kernel and its descriptor do not change.
+
+Initial source checkpoint `78548fb` was created before the new worktree's Husky
+bootstrap existed. The exact committed range was subsequently scanned with the
+same hook body, changing only its file enumeration from staged paths to
+`git diff HEAD^ HEAD --name-only --diff-filter=ACM`; committed/index bytes were
+identical. Lint, app types and the complete secret scan exited 0. Husky is now
+bootstrapped; the followup commit runs its normal hook. CLI typechecking also
+passed. Logs: `/tmp/meshcraft-3e-checkpoint-hook.log` and
+`/tmp/meshcraft-3e-source-hook.log`.
+
+The production Metal/4x bounded preview probe retains the initial GPU parity,
+full-frame completion, sustained-preview and 400 ms preview assertions from
+`scripts/test-noise-browser.mjs`, stopping before its export cases. Its receipt
+is `/tmp/meshcraft-3e-preview/preview-receipt.json`. This is a bounded probe, not
+a completed full browser gate. Root's retained prior observations were 62 ms
+full-frame completion and approximately 180 ms previews; neither observation
+changes the acceptance thresholds. The earlier 200 ms instruction was corrected
+to the existing 400 ms gate.
