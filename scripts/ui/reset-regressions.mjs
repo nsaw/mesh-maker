@@ -25,7 +25,8 @@ async function copiedConfiguration(page) {
 async function assertSerializedRange(page, key, fallback) {
   const config = (await copiedConfiguration(page)).config;
   let state = config[key] ?? fallback;
-  // Drape's editable aliases own requests; meshX/Y/baseThickness describe the completed master.
+  // Drape aliases own requests. meshX/Y follow the completed master; baseThickness follows the
+  // stock request immediately, while stockTopIn() supplies export-authoritative stock.
   if (config.mode === 'drape') {
     const defaultValue = Number(await input(page, key).getAttribute('data-default'));
     if (key === 'baseThickness') state = config.drapeStock ?? defaultValue;
