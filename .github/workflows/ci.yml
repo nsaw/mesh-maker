@@ -34,8 +34,12 @@ jobs:
       - run: npm run test:relief
       - run: npm run test:noise-worker
       - run: npm run test:render-geometry
+      - run: npm run test:relief-near-ties
+      - run: npm run test:relief-near-ties-mutants
+      - run: npm run test:relief-junction-mutants
       - run: npm run test:presets:geometry
       - run: npm run test:gh-parity
+      - run: npm run test:gh-site-grid
       - run: npm run test:depthmap
       - run: npm run test:drape
       - run: npm run test:drape-parity

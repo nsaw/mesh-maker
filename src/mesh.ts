@@ -16,9 +16,15 @@ function surfaceFloor(): number {
 /** Synchronous Node adapter, using exactly the same builder as the browser worker. */
 export function generateNoiseMesh(): void {
   const params = noiseSurfaceParams(STATE);
-  const surface = buildNoiseSurface(params);
-  applyNoiseSurface(surface);
-  noiseGeneration.acceptSync(params, surface);
+  noiseGeneration.invalidate(params);
+  try {
+    const surface = buildNoiseSurface(params);
+    applyNoiseSurface(surface);
+    noiseGeneration.acceptSync(params, surface);
+  } catch (error: unknown) {
+    noiseGeneration.failSync(params, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
 }
 
 function applyNoiseSurface(surface: NoiseSurface): void {
@@ -93,6 +99,7 @@ function generateReliefMasterPreview(): void {
 }
 
 function setGenerationBusy(busy: boolean): void {
+  if (typeof document === 'undefined') return;
   document.getElementById('genOverlay')?.classList.toggle('visible', busy);
   updateStats();
   updateDimsOverlay();
