@@ -33,7 +33,7 @@ let _needsRender = false;
 let _rafPending = false;
 let _prevW = 0;
 let _prevH = 0;
-let _initialPortraitScale = 1;
+let _initialPortraitScale = 0;
 let _lastVerticesRef: number[][] | null = null;
 let _lastMeshX = 0;
 let _lastMeshY = 0;
@@ -93,6 +93,13 @@ function getColorRampTexture(): THREE.DataTexture {
 
 // --- Initialization ---
 
+/** Capture the initial stage before an early Export can cover it while generation is pending. */
+export function captureInitialViewportFrame(): void {
+  if (_initialPortraitScale) return;
+  const wrap = document.getElementById('canvasWrap');
+  if (wrap?.clientWidth && wrap.clientHeight) _initialPortraitScale = Math.max(1, wrap.clientHeight / wrap.clientWidth);
+}
+
 function ensureRenderer(): void {
   if (_renderer) return;
 
@@ -100,7 +107,8 @@ function ensureRenderer(): void {
   const wrap = document.getElementById('canvasWrap')!;
   const w = Math.max(1, wrap.clientWidth);
   const h = Math.max(1, wrap.clientHeight);
-  _initialPortraitScale = Math.max(1, h / w);
+  captureInitialViewportFrame();
+  if (!_initialPortraitScale) _initialPortraitScale = 1;
 
   _renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   _renderer.setPixelRatio(window.devicePixelRatio);
