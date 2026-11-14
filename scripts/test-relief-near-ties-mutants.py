@@ -9,7 +9,8 @@ root = Path(__file__).resolve().parent.parent
 with tempfile.TemporaryDirectory(prefix='meshcraft-near-tie-mutants-') as temporary:
     destination = Path(temporary)
     shutil.copytree(root / 'src', destination / 'src')
-    (destination / 'cli').mkdir()
+    (destination / 'cli/fixtures').mkdir(parents=True)
+    shutil.copy2(root / 'cli/exact-metric-rank-oracle.ts', destination / 'cli/exact-metric-rank-oracle.ts')
     shutil.copy2(root / 'cli/relief-near-ties.spec.ts', destination / 'cli/relief-near-ties.spec.ts')
     (destination / 'scripts').mkdir()
     shutil.copy2(root / 'scripts/test-relief-near-ties.py', destination / 'scripts/test-relief-near-ties.py')
