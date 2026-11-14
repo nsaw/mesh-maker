@@ -6,10 +6,14 @@ interface PaneView {
 }
 
 let activePane: Pane = 'controls';
-const views: Record<Pane, PaneView> = {
-  controls: { scrollTop: 0, focusId: null },
-  sponsors: { scrollTop: 0, focusId: null },
-};
+const views = new Map<string, PaneView>();
+function currentView(): PaneView {
+  const task = document.getElementById('controlsPane')?.dataset.activeTask ?? 'shape';
+  const key = activePane === 'controls' && window.matchMedia('(max-width: 900px)').matches ? task : activePane;
+  let view = views.get(key);
+  if (!view) { view = { scrollTop: 0, focusId: null }; views.set(key, view); }
+  return view;
+}
 const sectionOpen = new Map<string, boolean>();
 let sectionsInitialized = false;
 const observedSidebars = new WeakSet<HTMLElement>();
@@ -23,7 +27,7 @@ export function captureSidebarView(completedEdit?: KeyboardEvent): boolean {
     sidebar.addEventListener('input', () => { captureSidebarView(); });
     sidebar.addEventListener('keydown', event => { captureSidebarView(event); });
   }
-  const view = views[activePane];
+  const view = currentView();
   view.scrollTop = sidebar.scrollTop;
   if (completedEdit?.target instanceof HTMLInputElement && completedEdit.target.classList.contains('val-edit')
     && (completedEdit.key === 'Enter' || completedEdit.key === 'Escape')) {
@@ -54,7 +58,7 @@ export function restoreSidebarView(focus = true): boolean {
   const sidebar = document.getElementById('sidebar');
   if (!sidebar) return false;
   // Focusing a restored editor emits focusin and updates the live view; retain its saved draft.
-  const view = { ...views[activePane] };
+  const view = { ...currentView() };
   let restored = false;
   if (focus && view.focusId) {
     const element = document.getElementById(view.focusId);
