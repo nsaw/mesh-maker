@@ -38,9 +38,10 @@ jobs:
       - run: npm run test:noise-worker
       - run: npm run test:cell-graph
       - run: npm run test:cell-graph-bounds
-      - run: npm run test:relief-project
       - run: npm run test:fit-frame
       - run: npm run test:render-geometry
+      - run: npm run test:relief-project
+      - run: npm run test:relief-link
       - run: npm run test:relief-near-ties
       - run: npm run test:relief-near-ties-mutants
       - run: npm run test:native-distance-consumers
@@ -61,6 +62,7 @@ jobs:
       - run: npm run test:ui-values
       - run: npm run test:ui-interruptions
       - run: npm run test:mobile-layout
+      - run: npm run test:relief-link-browser
       - run: npm run test:generator-controls
 
   preset_export_list:
