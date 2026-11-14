@@ -57,8 +57,12 @@ import type {
   ReliefProfile,
   ReliefRadialMode,
   ReliefSampleParams,
+  ReliefSiteSet,
+  ReliefQueryDescription,
+  ReliefSourceSnapshot,
 } from '../types';
 import { SimplexNoiseGen } from './generators';
+import { copyReliefSites, copyReliefSource, validateReliefSites } from './relief-sites';
 import { SiteGrid } from './site-grid';
 import { MAX_CUT_DEPTH_IN } from '../sbp/types';
 
@@ -176,6 +180,7 @@ export interface ReliefSampleResult {
   /** Candidate count before capping, or zero when every candidate was retained. */
   truncatedFrom: number;
   crestClipStatus: ReliefCrestClipStatus;
+  source: ReliefSourceSnapshot;
 }
 
 /** Select once across the full candidate population, preserving required focal nuclei
@@ -257,24 +262,43 @@ function attractorMask(
   return Math.pow(smoothstep(r * 0.5, r, d), shapedFalloff);
 }
 
-/** The flow warp W (global distortion/warpFreq sliders). Returns null when inactive so
- *  callers can take the identity fast path. Sites are NEVER passed through W — only query
- *  points are, which makes real-space cells the preimages of clean warped-space Voronoi
- *  cells. (v16.2: the starburst no longer lives here — see generatePolarSites.) */
-function makeWarpFn(
-  p: ReliefSampleParams,
-  seed: number,
-  warpDistortion: number,
-): ((x: number, y: number) => [number, number]) | null {
-  const flowAmp = warpDistortion * Math.max(0.2, p.cellSize) * FLOW_WARP_AMPLITUDE_CELLS;
-  // Finite fallback before the clamp — Math.max propagates NaN into every warped query.
-  const flowFreq = Math.max(0.02, Number.isFinite(p.warpFrequency) ? p.warpFrequency : 0.1);
-  if (flowAmp <= 0) return null;
-  const flowGen = new SimplexNoiseGen(seed + WAVE_GEN_SEED_OFFSET + 13);
-  return (x: number, y: number): [number, number] => [
-    x + flowGen.noise(x * flowFreq, y * flowFreq) * flowAmp,
-    y + flowGen.noise(x * flowFreq + 31.7, y * flowFreq + 17.3) * flowAmp,
-  ];
+/** Capture the effective constant metric and query warp used by this producer.
+ * Sites stay in sampling space. Only query points pass through the recorded flow warp. */
+export function describeReliefQuery(p: ReliefSampleParams): ReliefQueryDescription {
+  const seed = p.seed >>> 0;
+  const distortion = Number.isFinite(p.warpDistortion) ? Math.max(0, Math.min(2, p.warpDistortion)) : 0;
+  const anisotropy = Number.isFinite(p.anisotropy) ? Math.max(0, Math.min(2, p.anisotropy)) : 0;
+  const angle = (Number.isFinite(p.anisotropyAngle) ? p.anisotropyAngle : 0) * Math.PI / 180;
+  const scale = 1 + anisotropy * ANISOTROPY_SCALE_MULTIPLIER;
+  return Object.freeze({implementation: 'meshcraft-relief-query/1', meshX: p.meshX, meshY: p.meshY, seed,
+    metric: Object.freeze(scale <= 1.0001 ? {cosA: 1, sinA: 0, scale: 1} : {cosA: Math.cos(angle), sinA: Math.sin(angle), scale}),
+    warp: Object.freeze({amplitude: distortion * Math.max(0.2, p.cellSize) * FLOW_WARP_AMPLITUDE_CELLS,
+      frequency: Math.max(0.02, Number.isFinite(p.warpFrequency) ? p.warpFrequency : 0.1), seed: seed + WAVE_GEN_SEED_OFFSET + 13})});
+}
+
+/** Evaluate the exact warp recorded by a completed producer, using the production arithmetic. */
+export function reliefQueryWarp(warp: ReliefQueryDescription['warp']): ((x: number, y: number) => [number, number]) | null {
+  const {amplitude, frequency, seed} = warp;
+  if (amplitude <= 0) return null;
+  const gen = new SimplexNoiseGen(seed);
+  return (x, y) => [x + gen.noise(x * frequency, y * frequency) * amplitude,
+    y + gen.noise(x * frequency + 31.7, y * frequency + 17.3) * amplitude];
+}
+
+/** Owner oracle shared with the future overlay and DXF. Stable-ID order resolves ties. */
+export function reliefOwnerOracle(source: ReliefSourceSnapshot): (x: number, y: number) => number | null {
+  if (source.query.implementation !== 'meshcraft-relief-query/1') throw new Error('Unsupported relief query implementation');
+  validateReliefSites(source.sites, source.query.meshX, source.query.meshY);
+  const {xy, ids} = copyReliefSites(source.sites);
+  const sites = Array.from(ids, (_, i) => ({x: xy[i * 2], y: xy[i * 2 + 1]}));
+  const grid = SiteGrid.fromSites(sites), warp = reliefQueryWarp(source.query.warp);
+  const metric = {...source.query.metric};
+  return (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Invalid ownership query');
+    if (ids.length === 0) return null;
+    const [qx, qy] = warp ? warp(x, y) : [x, y];
+    return ids[grid.nearestFour(qx, qy, metric.cosA, metric.sinA, metric.scale).idx];
+  };
 }
 
 /** Bound both candidate loops before grid sizing or allocation, even without foci.
@@ -526,6 +550,7 @@ function lloydRelax(
   warpFn: ((x: number, y: number) => [number, number]) | null,
   pinnedFrom: number,
   bruteForce: boolean,
+  pinned?: Uint8Array,
 ): void {
   const { meshX, meshY } = p;
   const sumX = new Float64Array(sites.length);
@@ -553,6 +578,7 @@ function lloydRelax(
   const moveLimit = Math.min(sites.length, Math.max(0, pinnedFrom));
   const minSep2 = 0.3 * 0.3;
   for (let i = 0; i < moveLimit; i++) {
+    if (pinned?.[i]) continue;
     if (counts[i] > 0) {
       // Warped centroids can land slightly outside the physical panel at high
       // distortion (the warp displaces samples by up to ~distortion·cellSize·0.9) —
@@ -730,15 +756,9 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const radialWarpAmt = fociPhys.length > 0 && Number.isFinite(p.radialWarp)
       ? Math.max(0, Math.min(1, p.radialWarp))
       : 0;
-    // Sanitize distortion ONCE and reuse everywhere it sizes work: the warp amplitude and
-    // the radius-field padding below. state.ts clamps URL payloads, but params constructed
-    // directly (tests, future callers) bypass that path — a huge finite value here would
-    // explode the padded coarse-grid allocation.
-    const warpDistortion = Number.isFinite(p.warpDistortion)
-      ? Math.max(0, Math.min(2, p.warpDistortion))
-      : 0;
-
-    const warpFn = makeWarpFn(p, seed, warpDistortion);
+    // One producer description records the effective metric and warp for this request.
+    const query = describeReliefQuery({...p, seed});
+    const warpFn = reliefQueryWarp(query.warp);
 
     // v16.2 starburst: polar site lattices own a disc of radius zoneR around each focus;
     // Cartesian sites are excluded slightly inside it so the petal structure stays clean.
@@ -752,53 +772,50 @@ export class VoronoiReliefGen implements ReliefGenerator {
     const suppressGen = Number.isFinite(p.depthVariation) && p.depthVariation > 0
       ? new SimplexNoiseGen(seed + WAVE_GEN_SEED_OFFSET + 103)
       : null;
-    checkSiteWork(fociPhys.length, zoneR, p.cellSize,
-      radialStrength, radialGrow, p.meshX, p.meshY);
-    let sites = generateSites(
-      p, rand, densityNoiseGen,
-      starburstActive ? fociPhys : [],
-      starburstActive ? zoneR * POLAR_EXCLUSION_FRACTION : 0,
-      suppressGen, bruteForce,
-    );
-    const originalCartesianCount = sites.length;
-    const nuclei = starburstActive ? generatePolarSites(
-      fociPhys, zoneR, Math.max(0.2, p.cellSize), radialStrength, radialGrow,
-      radialWarpAmt, p.radialMode, rand, p.meshX, p.meshY, sites,
-    ) : [];
-    captureCandidates?.(sites, originalCartesianCount, nuclei);
-    const candidateCount = sites.length;
-    const selected = representativeIndices(candidateCount, SITE_COUNT_MAX, rand, nuclei);
-    sites = selected.map(i => sites[i]);
-    const cartesianCount = selected.filter(i => i < originalCartesianCount).length;
-    const truncatedFrom = candidateCount > sites.length ? candidateCount : 0;
-    if (sites.length === 0) {
-      const empty: number[][] = [];
-      for (let j = 0; j < p.rows; j++) empty.push(new Array(p.cols).fill(0));
-      return { grid: empty, truncatedFrom, crestClipStatus: 'none' };
-    }
-
-    // Lloyd relaxation passes (default 1, max 2). Hard-cap defends against crafted links.
-    // Polar lattice sites (index ≥ cartesianCount) are pinned — relaxation would erase
-    // their deliberate radial elongation.
-    const relaxIters = Math.max(0, Math.min(2, Math.floor(p.relaxIterations) || 0));
-    const lloydSamples = sites.length * LLOYD_SAMPLES_PER_SITE;
-    for (let r = 0; r < relaxIters; r++) {
-      lloydRelax(sites, p, lloydSamples, warpFn, cartesianCount, bruteForce);
+    let sites: Site[], ids: Uint32Array, pinned: Uint8Array, truncatedFrom: number;
+    if (p.frozenSites) {
+      validateReliefSites(p.frozenSites, p.meshX, p.meshY);
+      const frozen = copyReliefSites(p.frozenSites);
+      sites = Array.from(frozen.ids, (_, i) => ({x: frozen.xy[i * 2], y: frozen.xy[i * 2 + 1], radius: 0}));
+      ({ ids, pinned, truncatedFrom } = frozen);
+    } else {
+      checkSiteWork(fociPhys.length, zoneR, p.cellSize,
+        radialStrength, radialGrow, p.meshX, p.meshY);
+      sites = generateSites(
+        p, rand, densityNoiseGen,
+        starburstActive ? fociPhys : [],
+        starburstActive ? zoneR * POLAR_EXCLUSION_FRACTION : 0,
+        suppressGen, bruteForce,
+      );
+      const originalCartesianCount = sites.length;
+      const nuclei = starburstActive ? generatePolarSites(
+        fociPhys, zoneR, Math.max(0.2, p.cellSize), radialStrength, radialGrow,
+        radialWarpAmt, p.radialMode, rand, p.meshX, p.meshY, sites,
+      ) : [];
+      captureCandidates?.(sites, originalCartesianCount, nuclei);
+      const candidateCount = sites.length;
+      const selected = representativeIndices(candidateCount, SITE_COUNT_MAX, rand, nuclei);
+      sites = selected.map(i => sites[i]);
+      const cartesianCount = selected.filter(i => i < originalCartesianCount).length;
+      truncatedFrom = candidateCount > sites.length ? candidateCount : 0;
+      pinned = Uint8Array.from(sites, (_, i) => Number(i >= cartesianCount));
+      ids = Uint32Array.from(sites, (_, i) => i);
+      // Lloyd relaxation passes (default 1, max 2). Hard-cap defends against crafted links.
+      // Polar lattice sites (index ≥ cartesianCount) are pinned — relaxation would erase
+      // their deliberate radial elongation.
+      const relaxIters = Math.max(0, Math.min(2, Math.floor(p.relaxIterations) || 0));
+      const lloydSamples = sites.length * LLOYD_SAMPLES_PER_SITE;
+      for (let r = 0; r < relaxIters; r++) {
+        lloydRelax(sites, p, lloydSamples, warpFn, cartesianCount, bruteForce);
+      }
     }
 
     captureSites?.(sites);
 
-    // NaN guards on the constant metric frame (crafted params / direct construction).
-    const baseAnisotropy = Number.isFinite(p.anisotropy)
-      ? Math.max(0, Math.min(2, p.anisotropy))
-      : 0;
-    const safeAnisotropyAngle = Number.isFinite(p.anisotropyAngle) ? p.anisotropyAngle : 0;
-    const aAngle = safeAnisotropyAngle * Math.PI / 180;
-    const cosA = Math.cos(aAngle);
-    const sinA = Math.sin(aAngle);
-    // The metric scale inflates the component ALONG (cosA, sinA), which narrows the cell
-    // along that axis and widens it perpendicular → cells elongate ⟂ anisotropyAngle.
-    const metricScale = 1 + baseAnisotropy * ANISOTROPY_SCALE_MULTIPLIER;
+    const {cosA, sinA, scale: metricScale} = query.metric;
+    const source = copyReliefSource({ sites: {xy: Float64Array.from(sites.flatMap(site => [site.x, site.y])), ids, pinned, truncatedFrom}, query });
+    if (sites.length === 0) return { grid: Array.from({length: p.rows}, () => new Array<number>(p.cols).fill(0)), truncatedFrom, crestClipStatus: 'none', source };
+
     const grid = SiteGrid.fromSites(sites);
     const nearest = bruteForce
       ? (x: number, y: number) => nearestThree(sites, x, y, cosA, sinA, metricScale)
@@ -963,7 +980,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
       let tierMul = 1;
       if (depthVariation > 0) {
         // v21 continuous depth classes: every cell draws its own multiplier in [0.45, 1.1].
-        const hDepth = cellHash01(k, seed + 13);
+        const hDepth = cellHash01(ids[k], seed + 13);
         tierMul = 1 - depthVariation * (1 - (0.45 + 0.65 * hDepth));
       }
       staticMul[k] = sMul * tierMul;
@@ -1093,10 +1110,10 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // jump there — a 3× wall-width step renders as a cliff along every cell corner.
         const nb2 = idx2 >= 0 ? idx2 : ownerIdx;
         const nb3 = idx3 >= 0 ? idx3 : nb2;
-        const e2Side = edgeHash01(ownerIdx, nb2, seed + 59);
-        const e2Shared = edgeHash01(Math.min(ownerIdx, nb2), Math.max(ownerIdx, nb2), seed + 53);
-        const e3Side = edgeHash01(ownerIdx, nb3, seed + 59);
-        const e3Shared = edgeHash01(Math.min(ownerIdx, nb3), Math.max(ownerIdx, nb3), seed + 53);
+        const e2Side = edgeHash01(ids[ownerIdx], ids[nb2], seed + 59);
+        const e2Shared = edgeHash01(Math.min(ids[ownerIdx], ids[nb2]), Math.max(ids[ownerIdx], ids[nb2]), seed + 53);
+        const e3Side = edgeHash01(ids[ownerIdx], ids[nb3], seed + 59);
+        const e3Shared = edgeHash01(Math.min(ids[ownerIdx], ids[nb3]), Math.max(ids[ownerIdx], ids[nb3]), seed + 53);
         // Symmetric interpolation: bisector distances need not preserve the F2/F3 site
         // ordering, so the signed ratio must map BOTH ways (a one-sided map left edge-3-
         // constrained walls stuck at the 50/50 average instead of favoring edge 3).
@@ -1131,7 +1148,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         // floor; per-edge excursions may consume it entirely — the reference's pinch-outs.
         let wallScale = 0.7 + 0.7 * edgeSide;
         if (depthVariation > 0) {
-          const hSeam = cellHash01(ownerIdx, seed + 29);
+          const hSeam = cellHash01(ids[ownerIdx], seed + 29);
           wallScale *= 1 + (hSeam - 0.5) * 0.8 * depthVariation;
         }
         if (wallNoiseGen) {
@@ -1410,8 +1427,20 @@ export class VoronoiReliefGen implements ReliefGenerator {
         }
       }
     }
-    return { grid: out, truncatedFrom, crestClipStatus };
+    return { grid: out, truncatedFrom, crestClipStatus, source };
   }
+}
+
+/** One explicit authoring relaxation. Stored geometry is never relaxed implicitly. */
+export function relaxReliefSites(p: ReliefSampleParams, frozen: ReliefSiteSet): ReliefSiteSet {
+  validateReliefSites(frozen, p.meshX, p.meshY);
+  const copy = copyReliefSites(frozen);
+  const sites = Array.from(copy.ids, (_, i) => ({x: copy.xy[i * 2], y: copy.xy[i * 2 + 1], radius: 0}));
+  if (sites.length) {
+    lloydRelax(sites, p, sites.length * LLOYD_SAMPLES_PER_SITE, reliefQueryWarp(describeReliefQuery(p).warp), sites.length, false, copy.pinned);
+    sites.forEach((site, i) => { copy.xy[i * 2] = site.x; copy.xy[i * 2 + 1] = site.y; });
+  }
+  return copy;
 }
 
 /** Test oracle retains the original nearest, placement and Lloyd scan loops. */
@@ -1426,6 +1455,8 @@ export function sampleReliefParamsFromState(
   meshY: number,
   seed: number,
   s: {
+    frozenSites?: ReliefSiteSet | null;
+    reliefSites?: ReliefSiteSet | null;
     amplitude: number;
     baseThickness: number;
     reliefCellSize: number;
@@ -1487,6 +1518,7 @@ export function sampleReliefParamsFromState(
   ].slice(0, fociCount);
   return {
     cols, rows, meshX, meshY, seed,
+    frozenSites: s.reliefSites ?? s.frozenSites,
     cutDepthIn: Math.min(s.amplitude, s.baseThickness, MAX_CUT_DEPTH_IN),
     cellSize: s.reliefCellSize,
     jitter: s.reliefJitter,

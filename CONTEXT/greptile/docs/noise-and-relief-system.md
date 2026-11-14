@@ -42,6 +42,14 @@ The algorithm's structural mechanisms (v16+):
 
 `sampleReliefParamsFromState` adapts immutable request fields from `STATE` (all the `relief*` keys plus the shared `distortion`/`warpFreq` sliders) into the `ReliefSampleParams` struct `sampleGrid` expects, and is the only place that wires the global warp UI into relief mode.
 
+## Frozen sites and producer metadata
+
+A completed relief sampler publishes `ReliefSourceSnapshot`: exact post-Lloyd Float64 coordinates, ordered stable IDs, independent pin flags and the effective constant metric/query-warp description. The description is built by `describeReliefQuery`, the same producer path used by sampling. Its implementation identity must change with the Simplex/warp algorithm. `reliefOwnerOracle` uses these recorded values and preserves the lower-ID tie rule. A published snapshot keeps private retained arrays; readers receive copies.
+
+When `ReliefSampleParams.frozenSites` is present, generation skips placement and implicit Lloyd passes. Existing IDs drive cell and edge hashes, so deleting a site does not renumber the remaining identities. `relaxReliefSites` performs one explicit pass using each site's pin flag. Coincident sites already produced by border-clamped polar placement remain in order and survive project round trips; manual move/add refuses new coincidences. Neither freezing nor project loading silently merges them.
+
+`src/noise/surface.ts` publishes the captured generation parameters with this snapshot. Worker pack/unpack copy and restore snapshot ownership. Later editor/graph code consumes the completed source rather than generating sites from current mutable controls. This core adds no editor or DXF interface.
+
 ## Presets
 
 `presets.ts` exports `PROFILES` (shape-only overrides: octaves/persistence/lacunarity/distortion/contrast/sharpness for smooth/rough/organic/geometric/crystalline/waves) and `CNC_PRESETS`, which bundle a full noise type plus mesh/smoothing parameters keyed by name (e.g. `gentle-waves`, `sharp-ridges`, `voronoi-cells`). `presetState()` first restores `PRESET_OWNED_KEYS` from `DEFAULTS`, then applies the selected preset. Owned fields cover noise, relief, board dimensions, stock and smoothing, so omitted values do not leak from the previous preset. Seed, resolution, camera, mode, export, depth-map and drape settings are retained. Profiles remain modifiers of the current texture.
