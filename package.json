@@ -40,7 +40,11 @@
     "test:fit-frame": "tsx cli/fit-frame.spec.ts",
     "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs",
     "test:relief-editor": "tsx cli/relief-editor.spec.ts",
-    "test:relief-editor-browser": "node scripts/ui/relief-editor.spec.mjs"
+    "test:relief-editor-browser": "node scripts/ui/relief-editor.spec.mjs",
+    "test:cell-graph": "tsx cli/cell-graph.spec.ts",
+    "test:cell-graph-warp": "tsx cli/cell-graph-warp.spec.ts",
+    "test:cell-graph-bounds": "tsx cli/cell-graph-bounds.spec.ts",
+    "test:cell-graph-worker": "tsx cli/cell-graph-worker.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

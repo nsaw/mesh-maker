@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { SimplexNoiseGen } from '../src/noise/generators';
+import {
+  certifyWarp,
+  simplexBounds,
+  simplexEvaluationResidue,
+} from '../src/cell-graph/warp-bounds';
+import { invertWarp } from '../src/cell-graph/warp-inverse';
+import { nextUp, nextDown, sqrtI } from '../src/cell-graph/interval';
+
+let work = 0;
+const unlimited = {
+  step(): void {
+    if (++work > 10_000_000) throw new Error('Fixture work budget exceeded');
+  },
+};
+const kernel = new SimplexNoiseGen(37).describeKernel();
+assert.ok(
+  Object.isFrozen(kernel) &&
+    Object.isFrozen(kernel.perm) &&
+    Object.isFrozen(kernel.grad2) &&
+    kernel.grad2.every(Object.isFrozen),
+);
+assert.throws(() => {
+  (kernel.perm as number[])[0] = 999;
+});
+const samples: [number, number][] = [];
+const G = (3 - Math.sqrt(3)) / 6;
+for (let i = 0; i < 90; i++)
+  samples.push([((i * 0.618033988749895) % 1) * 12 - 3, ((i * 0.414213562373095) % 1) * 12 - 3]);
+for (let i = -3; i <= 3; i++)
+  for (const epsilon of [-(2 ** -40), 0, 2 ** -40]) {
+    samples.push([i - 2 * i * G + epsilon, i - 2 * i * G - epsilon]);
+    samples.push([i - (2 * i + 1) * G + epsilon, i + 1 - (2 * i + 1) * G - epsilon]);
+  }
+const gen = new SimplexNoiseGen(37);
+// Independent high-precision model, gradient and Hessian. This does not call production interval code.
+const decimal = String.raw`
+import json,sys,decimal,math
+D=decimal.Decimal;decimal.getcontext().prec=85
+v=json.load(sys.stdin);P=v['perm'];V=v['grad'];G=(D(3)-D(3).sqrt())/D(6);F=(D(3).sqrt()-1)/2
+out=[]
+for xx,yy in v['points']:
+ x=D(xx);y=D(yy);u=x+(x+y)*F;w=y+(x+y)*F
+ total=D(0);dx=D(0);dy=D(0);hxx=D(0);hxy=D(0);hyy=D(0)
+ for i in range(math.floor(u)-2,math.ceil(u)+3):
+  for j in range(math.floor(w)-2,math.ceil(w)+3):
+   rx=x-i+(i+j)*G;ry=y-j+(i+j)*G;t=D('.5')-rx*rx-ry*ry
+   if t<=0:continue
+   gx,gy=map(D,V[P[(i&255)+P[j&255]]%12]);dot=gx*rx+gy*ry
+   total+=70*t**4*dot
+   dx+=70*(gx*t**4-8*rx*t**3*dot);dy+=70*(gy*t**4-8*ry*t**3*dot)
+   hxx+=70*(48*rx*rx*t*t*dot-8*t**3*dot-16*gx*rx*t**3)
+   hyy+=70*(48*ry*ry*t*t*dot-8*t**3*dot-16*gy*ry*t**3)
+   hxy+=70*(48*rx*ry*t*t*dot-8*t**3*(gx*ry+gy*rx))
+ out.append(list(map(str,[total,dx,dy,hxx,hxy,hyy])))
+print(json.dumps(out))
+`;
+const highPrecision = spawnSync('python3', ['-c', decimal], {
+  input: JSON.stringify({
+    perm: kernel.perm,
+    grad: kernel.grad2,
+    points: samples,
+  }),
+  encoding: 'utf8',
+});
+assert.equal(highPrecision.status, 0, highPrecision.stderr);
+const rows = JSON.parse(highPrecision.stdout) as string[][];
+let zeroResidueFails = 0,
+  shrunkenDerivativeFails = 0;
+rows.forEach((row, i) => {
+  const [x, y] = samples[i],
+    bounds = simplexBounds(gen, [x - 1e-5, x + 1e-5], [y - 1e-5, y + 1e-5], unlimited);
+  const values = [bounds.value, bounds.dx, bounds.dy, bounds.dxx, bounds.dxy, bounds.dyy];
+  row.forEach((value, k) => {
+    const n = Number(value);
+    assert.ok(
+      n >= values[k][0] && n <= values[k][1],
+      `Decimal enclosure point ${i} derivative ${k}`,
+    );
+  });
+  const source = gen.noise(x, y),
+    model = Number(row[0]);
+  assert.ok(Math.abs(source - model) <= simplexEvaluationResidue(32));
+  if (source !== model) zeroResidueFails++;
+  if (Number(row[1]) < bounds.dx[0] * 0.5 || Number(row[1]) > bounds.dx[1] * 0.5)
+    shrunkenDerivativeFails++;
+});
+assert.ok(zeroResidueFails > 0, 'zero arithmetic residue negative control must fail');
+assert.ok(shrunkenDerivativeFails > 0, 'halved derivative enclosure negative control must fail');
+
+assert.equal(nextUp(0), Number.MIN_VALUE);
+assert.equal(nextDown(0), -Number.MIN_VALUE);
+assert.deepEqual(sqrtI([0, 0]), [0, 0]);
+const certificate = certifyWarp(
+  {
+    implementation: 'meshcraft-relief-query/1',
+    meshX: 4,
+    meshY: 4,
+    seed: 7,
+    metric: { cosA: 1, sinA: 0, scale: 1 },
+    warp: { amplitude: 0.4, frequency: 0.1, seed: 37 },
+  },
+  unlimited,
+);
+assert.ok(certificate.lipschitz < 1);
+for (let i = 0; i < 25; i++) {
+  const qx = ((i * 0.618033988749895) % 1) * 6 - 1,
+    qy = ((i * 0.414213562373095) % 1) * 6 - 1;
+  const inverse = invertWarp(certificate, qx, qy, unlimited);
+  const value = certificate.evaluate(inverse.x, inverse.y);
+  assert.ok(Math.hypot(value[0] - qx, value[1] - qy) < 1e-7);
+  assert.ok(inverse.error < 1e-7);
+}
+assert.throws(
+  () =>
+    certifyWarp(
+      {
+        implementation: 'meshcraft-relief-query/1',
+        meshX: 4,
+        meshY: 4,
+        seed: 7,
+        metric: { cosA: 1, sinA: 0, scale: 1 },
+        warp: { amplitude: 50, frequency: 2, seed: 37 },
+      },
+      unlimited,
+    ),
+  /coordinate|derivative|budget/,
+);
+process.stdout.write(
+  'Simplex Decimal bounds, branch arithmetic negative controls, kernel identity and inverse checks passed\n',
+);
