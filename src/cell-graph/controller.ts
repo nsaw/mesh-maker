@@ -1,3 +1,4 @@
+import { validateCellGraphQuery } from './query';
 import { copyReliefSource } from '../noise/relief-sites';
 import type { CellGraphRequest, CellGraphResult } from './graph';
 import type { CellGraphWorkerRequest, CellGraphWorkerResponse } from './messages';
@@ -132,6 +133,7 @@ export class CellGraphController {
         }
         if (this.pending?.id !== id) return;
         const source = copyReliefSource(request.source);
+        validateCellGraphQuery(source.query);
         if (this.pending?.id !== id) return;
         const worker = this.createWorker();
         pending.worker = worker;
@@ -165,6 +167,10 @@ export class CellGraphController {
               throw new Error('Cell graph worker response is malformed');
             if (result.ok) {
               const graph = result.graph;
+              if (graph.implementation !== source.query.implementation) {
+                fail('Cell graph worker graph implementation mismatch');
+                return;
+              }
               if (graph.revision !== revision) {
                 fail('Cell graph worker graph revision mismatch');
                 return;
