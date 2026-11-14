@@ -47,11 +47,11 @@ Downstream query identities must include the changed kernel identity. This metad
 API does not change sampling. Final native and browser acceptance remain pending.
 
 The relative-plane extraction refresh uses source checkpoint 4ed26f4. Its capture
-verifies scalar hashes unchanged before replacing relief hashes. The source identity
-is recorded separately from the URL payload 22, kernel tag and query version.
+verifies scalar hashes unchanged before replacing relief hashes. That historical source identity
+is separate from the final payload 24, kernel tag and query version.
 
-The exact nearest-order parent is integrated. The combined generator changes use URL
-payload 22. Final source verification, native regeneration and publication remain
+The exact nearest-order and physical-measurement parents are integrated. The
+combined cleanup uses URL payload 24. Final source verification, native regeneration and publication remain
 required; the earlier fixture capture identifies the reference used for migration.
 
 Final publication stack: kernel/physical parent `148ae67`, then fixture-only
