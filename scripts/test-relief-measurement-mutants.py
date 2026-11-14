@@ -22,6 +22,14 @@ process.stdout.write(JSON.stringify({mean:sum/40401,max})+'\\n');
 assert(sum/40401<=1.2*.005&&max<=1.2*.03,'production Pockets retained coincidence bounds');
 '''
     (target / 'probe.mts').write_text(probe)
+    diagnostic = """import assert from 'node:assert/strict';
+import {DEFAULTS} from './src/state';
+import {buildNoiseSurface,noiseSurfaceParams} from './src/noise/surface';
+const result=buildNoiseSurface(noiseSurfaceParams({...DEFAULTS,noiseType:'voronoi-relief',meshX:6,meshY:4,resolution:16,reliefWallWidth:.9,reliefCellSize:1}));
+process.stdout.write(result.crestClipStatus+'\\n');
+assert.equal(result.crestClipStatus,'narrowed','physical crest diagnostic');
+"""
+    (target / 'diagnostic.mts').write_text(diagnostic)
     source = target / 'src/noise/voronoi-relief.ts'
     original = source.read_text()
     command = [str(ROOT / 'node_modules/.bin/tsx'), 'probe.mts']
@@ -29,9 +37,22 @@ assert(sum/40401<=1.2*.005&&max<=1.2*.03,'production Pockets retained coincidenc
     if positive.returncode:
         raise AssertionError(positive.stdout + positive.stderr)
     print('Physical geometry positive:', positive.stdout.strip())
+    checked = subprocess.run(command[:-1] + ['diagnostic.mts'], cwd=target, capture_output=True, text=True, timeout=120)
+    if checked.returncode:
+        raise AssertionError(checked.stdout + checked.stderr)
+    print('Physical diagnostic positive:', checked.stdout.strip())
     for sweeps in [80, 1280]:
-        mutated = original.replace('Math.max(2, Math.ceil(p.meshX / CELL_MEASUREMENT_PITCH_IN) + 1)', 'cols')
-        mutated = mutated.replace('Math.max(4, Math.ceil(p.meshY / CELL_MEASUREMENT_PITCH_IN) + 1)', 'rows')
+        start = original.index('    // Physical quadrature')
+        end = original.index('    if (captureMeasurements)', start)
+        old_grid = """    const measureCols=cols,measureRows=rows;
+    for(let idx=0;idx<rows*cols;idx++){
+      const {f1,f2,f3,f4,idx:owner,idx2,idx3,idx4}=nearest(wxArr[idx],wyArr[idx]);
+      radiusSum[owner]+=f1;radiusN[owner]++;
+      inradius[owner]=Math.max(inradius[owner],boundaryDist(f1,f2,f3,f4,owner,idx2,idx3,idx4,wxArr[idx],wyArr[idx]));
+    }
+    for(let k=0;k<sites.length;k++)sites[k].radius=radiusN[k]>0?(radiusSum[k]/radiusN[k])*2:p.cellSize;
+"""
+        mutated = original[:start] + old_grid + original[end:]
         mutated = mutated.replace('const MEMBRANE_SWEEPS = 80;', 'const MEMBRANE_SWEEPS = %d;' % sweeps)
         if mutated == original:
             raise AssertionError('Output-grid mutant was not installed')
@@ -40,3 +61,7 @@ assert(sum/40401<=1.2*.005&&max<=1.2*.03,'production Pockets retained coincidenc
         if not result.returncode or 'AssertionError' not in result.stderr or 'production Pockets retained coincidence bounds' not in result.stderr:
             raise AssertionError('Output-grid mutation did not fail its intended gate\n' + result.stdout + result.stderr)
         print('Output-grid geometry with %d sweeps rejected:' % sweeps, result.stdout.strip())
+        result = subprocess.run(command[:-1] + ['diagnostic.mts'], cwd=target, capture_output=True, text=True, timeout=120)
+        if not result.returncode or 'physical crest diagnostic' not in result.stderr or result.stdout.strip() != 'collapsed':
+            raise AssertionError('Old coarse-grid diagnostic alias not reproduced\n' + result.stdout + result.stderr)
+        print('Old coarse-grid diagnostic alias reproduced:', result.stdout.strip())

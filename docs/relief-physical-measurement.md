@@ -73,3 +73,36 @@ a completed full browser gate. Root's retained prior observations were 62 ms
 full-frame completion and approximately 180 ms previews; neither observation
 changes the acceptance thresholds. The earlier 200 ms instruction was corrected
 to the existing 400 ms gate.
+
+The first immutable functional run passed the retained slope/depth and all
+coincidence cases before stopping at the atomic-failure fixture's old diagnostic
+label. That 6 x 4-inch, resolution-16 fixture now reports `narrowed`, rather than
+`collapsed`: the physical measurement finds a retained band that the coarse
+output grid missed. Its exact expected label is updated; its nonzero-diagnostic
+preservation and failure assertions remain. The separate dense true-collapse
+regression remains unchanged and passed. The stopped receipt is preserved at
+`/tmp/meshcraft-3e-gates-54ec835/receipt.json`.
+
+The pre-extraction reference freezes the five parent-7b post-Lloyd layouts,
+checks their coordinates unchanged, and computes the physical statistics with
+independent complete-population ranking and relative planes. Injecting only
+those fields into the old parent height/smoothing/CNC pipeline reproduces every
+new source height exactly. It also reproduces clipping diagnostics. The source
+of the expected values is therefore the independent fields plus unchanged old
+composition, rather than a fresh current-producer capture.
+
+Commands: `node_modules/.bin/tsx /tmp/meshcraft-3e-independent-fixtures.mts`, then
+`node_modules/.bin/tsx /tmp/meshcraft-3e-refresh-worker.mts`, then
+`npm run test:noise-worker`. The reference inputs and command logs are
+`/tmp/meshcraft-3e-independent-fixture-inputs.json`,
+`/tmp/meshcraft-3e-independent-fixtures.log`,
+`/tmp/meshcraft-3e-worker-refresh.log` and `/tmp/meshcraft-3e-worker.log`.
+The refresh asserts all 30 scalar worker hashes unchanged and replaces only
+five relief expectations. The fixture records the frozen source and independent
+input checksum in grouped metadata. Production migration and GPU fixture bytes
+remain unchanged.
+
+The diagnostic negative control restores the entire old output-grid Pass 1,
+including its missing-cell fallback. It reproduces `collapsed` at both 80 and
+1280 sweeps while the physical source reports `narrowed`. This control retains
+the actual old-grid alias independently of the corrected atomic-failure test.
