@@ -1,3 +1,4 @@
+import { rankSitesExactly } from './exact-metric-rank-oracle';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { SiteGrid } from '../src/noise/site-grid';
@@ -109,7 +110,10 @@ for (const origin of [1e16, 1e100, 1e150]) {
   const gap = origin === 1e16 ? 2 : origin * Number.EPSILON;
   for (const count of [0, 1, 2, 3, 4]) {
     cases.push({
-      sites: Array.from({ length: count }, (_, i) => ({ x: origin + (origin === 1e150 ? -i : i) * gap, y: 0 })),
+      sites: Array.from({ length: count }, (_, i) => ({
+        x: origin + (origin === 1e150 ? -i : i) * gap,
+        y: 0,
+      })),
       q: [0, 0],
       c: 1,
       s: 0,
@@ -126,6 +130,11 @@ assert.equal(python.status, 0, python.stderr);
 const expected = JSON.parse(python.stdout) as { rank: number[]; isotropic: number[] }[];
 const owners = new Set<number>();
 cases.forEach((fixture, i) => {
+  assert.deepEqual(
+    rankSitesExactly(fixture.sites, ...fixture.q, fixture.c, fixture.s, fixture.scale).slice(0, 4),
+    fixture.sites.length ? expected[i].rank.slice(0, Math.min(4, fixture.sites.length)) : [],
+    'common-integer expanded oracle agrees with independent Decimal',
+  );
   const { sites, q, c, s, scale } = fixture,
     grid = SiteGrid.fromSites(sites),
     actual = grid.nearestFour(q[0], q[1], c, s, scale);
