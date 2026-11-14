@@ -21,8 +21,8 @@ heights, excluding the cellular fields whose site placement intentionally change
 - [ ] Root performs native Rhino regeneration, independent review and publication.
 
 Seed-repair review finding: the starburst minimum-count gate required at least five
-sharp dips, each more than 0.03 below its cardinal-neighbor mean. Seed 13 now has
-276 strict cardinal basins and four sharp dips. The gate now independently requires
+sharp dips, each more than 0.03 below its cardinal-neighbor mean. The original kernel-only checkpoint distinguished
+strict cardinal basins from sharp dips. The gate now independently requires
 at least five basins and retains the exact sharp-dip ceiling of 1200. Flat and dense
 checkerboard negative controls fail those respective predicates; smooth bowls pass
 without requiring sharp dips. Coverage, crossing and slope gates are unchanged.
@@ -35,7 +35,13 @@ manifest records all request fields, dimensions and decompressed byte hashes.
 Integration preparation joins the complete-support relief sampler with the Worker and mobile
 parents. Synchronous failures now use the generation controller, preserving committed geometry
 and diagnostics while refusing stale exports. `npm run test:noise-worker` verifies that adapter
-and request ownership. The earlier fixed-site counterexample in `relief-support.spec.ts` still
-needs its original coordinates retained as a fixture after seed repair; this checkpoint is not
-release-ready. Scalar extraction hashes remain unchanged; the relief recapture receipt records
+and request ownership. The original site layouts now remain in checksummed binary64 fixtures from
+source bb9bbf3514. Tests explicitly use those layouts for the reported rank transition,
+seventh-ranked bisector and mixed/outer junctions. Actual rank identities are asserted.
+This preparation checkpoint is not release-ready. Scalar extraction hashes remain unchanged; the relief recapture receipt records
 the intentional sampler change before further cleanup.
+
+The Simplex runtime exposes `describeKernel()` as copied, deeply frozen permutation
+and 2D-gradient data for independent warp certification. Its explicit implementation
+tag is `meshcraft-simplex2-fisher-yates-mulberry32-v1`; downstream query identities
+must include the changed kernel identity. This metadata API does not alter sampling.

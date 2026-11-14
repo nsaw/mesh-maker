@@ -108,6 +108,20 @@ class _SiteGrid(object):
                         result.append((index, d))
         return sorted(result, key=lambda item: item[0])
 
+    def bisector_distance(self, x, y, owner, index, cos_a=1.0, sin_a=0.0, scale=1.0):
+        dx = self.sites[index][0] - self.sites[owner][0]
+        dy = self.sites[index][1] - self.sites[owner][1]
+        qx = x - self.sites[owner][0]; qy = y - self.sites[owner][1]
+        if scale > 1.0001:
+            sx = (dx * cos_a + dy * sin_a) * scale
+            dy = -dx * sin_a + dy * cos_a; dx = sx
+            tx = (qx * cos_a + qy * sin_a) * scale
+            qy = -qx * sin_a + qy * cos_a; qx = tx
+        separation = math.hypot(dx, dy)
+        if separation == 0.0:
+            return float('inf')  # Coincident IDs retain field weights, but define no plane.
+        return max(0.0, separation / 2.0 - qx * (dx / separation) - qy * (dy / separation))
+
     def boundary_distance(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0):
         return self.boundary_neighborhood(x, y, owner, nearest, bound, cos_a, sin_a, scale)[0]
 
@@ -117,12 +131,7 @@ class _SiteGrid(object):
         for index, distance in candidates:
             if index == owner:
                 continue
-            dx = self.sites[owner][0] - self.sites[index][0]
-            dy = self.sites[owner][1] - self.sites[index][1]
-            separation = math.sqrt(dx * dx + dy * dy) if scale <= 1.0001 else math.sqrt(((dx * cos_a + dy * sin_a) * scale) ** 2 + (-dx * sin_a + dy * cos_a) ** 2)
-            if separation == 0.0:
-                continue  # Coincident IDs have no separating plane; keep their field weights.
-            plane = max(0.0, (distance - nearest) * (distance + nearest) / (2.0 * separation))
+            plane = self.bisector_distance(x, y, owner, index, cos_a, sin_a, scale)
             bound = min(bound, plane)
         return bound, candidates
 

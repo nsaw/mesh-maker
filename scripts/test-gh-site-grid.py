@@ -160,17 +160,18 @@ class SiteGridTests(unittest.TestCase):
             c = math.cos(.73); s = math.sin(.73)
             for _ in range(150):
                 x = rng.uniform(-4, 4); y = rng.uniform(-4, 4)
-                transformed = [[(p[0]*c+p[1]*s)*scale, -p[0]*s+p[1]*c] for p in sites]
-                q = [(x*c+y*s)*scale, -x*s+y*c]
-                distances = [math.hypot(q[0]-p[0], q[1]-p[1]) for p in transformed]
+                def transform(dx, dy):
+                    return [(dx*c+dy*s)*scale,-dx*s+dy*c]
+                distances = [math.hypot(*transform(p[0]-x,p[1]-y)) for p in sites]
                 owner_index = min(range(len(sites)), key=lambda i: (distances[i], i))
-                owner_point = transformed[owner_index]; minimum = 8.
-                for point in transformed:
-                    separation = math.hypot(point[0]-owner_point[0], point[1]-owner_point[1])
+                owner_point = sites[owner_index]; q = transform(x-owner_point[0],y-owner_point[1]); minimum = 8.
+                for point in sites:
+                    delta = transform(point[0]-owner_point[0],point[1]-owner_point[1])
+                    separation = math.hypot(*delta)
                     if separation == 0.:
                         continue
-                    numerator = sum((point[i]-q[i])**2-(owner_point[i]-q[i])**2 for i in [0, 1])
-                    minimum = min(minimum, max(0., numerator/(2*separation)))
+                    plane = sum((delta[i]/2-q[i])*(delta[i]/separation) for i in [0,1])
+                    minimum = min(minimum,max(0.,plane))
                 actual = grid.boundary_distance(x, y, owner_index, distances[owner_index], 8., c, s, scale)
                 self.assertAlmostEqual(actual, minimum, places=12)
         for points, expected in [([[0.,0.],[0.,0.],[2.,0.]],1.), ([[0.,0.]]*9,8.),
@@ -178,6 +179,19 @@ class SiteGridTests(unittest.TestCase):
             coincident = Grid.from_sites(points)
             self.assertEqual(coincident.nearest(0.,0.),0)
             self.assertEqual(coincident.boundary_distance(0.,0.,0,0.,8.),expected)
+        for gap in [1e-10,1e-12,1e-14,2.220446049250313e-16]:
+            points = [[1.,0.],[1.+gap,0.]]
+            for scale in [1.,4.]:
+                for angle in [0.,.713]:
+                    c=math.cos(angle); s=math.sin(angle)
+                    dx=(points[1][0]-1.)*c*scale; dy=-(points[1][0]-1.)*s; d=math.hypot(dx,dy)
+                    tx=-.2*dx/d-10*dy/d; ty=-.2*dy/d+10*dx/d
+                    x=1.+c*tx/scale-s*ty; y=s*tx/scale+c*ty
+                    qx=((x-1.)*c+y*s)*scale; qy=-(x-1.)*s+y*c
+                    expected=(dx/2-qx)*(dx/d)+(dy/2-qy)*(dy/d)
+                    self.assertGreater(expected,.19)
+                    actual=Grid.from_sites(points).boundary_distance(x,y,0,math.hypot(x-1.,y),20.,c,s,scale)
+                    self.assertAlmostEqual(actual,expected,places=13)
         observed = CountingSites([[float(i),float(j)] for j in range(64) for i in range(64)])
         sparse = Grid(observed,1.,(0.,0.,64.,64.)); observed.reads = 0
         for i in range(100):

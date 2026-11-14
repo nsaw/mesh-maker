@@ -59,7 +59,7 @@ import type {
 } from '../types';
 import { SimplexNoiseGen } from './generators';
 import { mulberry32, cellHash01 } from './prng';
-import { SiteGrid } from './site-grid';
+import { SiteGrid, type GridSite } from './site-grid';
 import { MAX_CUT_DEPTH_IN } from '../sbp/types';
 
 // Tuning constants — kept central so future work has one place to edit.
@@ -702,13 +702,21 @@ export class VoronoiReliefGen implements ReliefGenerator {
   }
 
   /** Fixed Pass 1, unwarped junction-limit probe; production never supplies a query override. */
-  static queryForTest(p: ReliefSampleParams, x: number, y: number): number {
-    return new VoronoiReliefGen(p.seed).sample(p, false, undefined, undefined, {x, y}).grid[0][0];
+  static queryForTest(p: ReliefSampleParams, x: number, y: number, sites?: readonly GridSite[]): number {
+    return new VoronoiReliefGen(p.seed).sample(p, false, undefined, undefined, {x, y}, sites).grid[0][0];
+  }
+
+  /** Frozen post-Lloyd layouts isolate geometric regressions from seed-kernel changes. */
+  static sampleSitesForTest(p: ReliefSampleParams, sites: readonly GridSite[]): number[][] {
+    return new VoronoiReliefGen(p.seed).sample(p, false, undefined, undefined, undefined, sites).grid;
   }
 
   private sample(p: ReliefSampleParams, bruteForce: boolean, captureSites?: (sites: readonly Site[]) => void,
     captureCandidates?: (sites: readonly Site[], cartesianCount: number, nuclei: readonly number[]) => void,
-    query?: {x: number; y: number}): ReliefSampleResult {
+    query?: {x: number; y: number}, frozenSites?: readonly GridSite[]): ReliefSampleResult {
+    if (frozenSites && (frozenSites.length === 0 || frozenSites.some(site => !Number.isFinite(site.x) || !Number.isFinite(site.y)))) {
+      throw new RangeError('Frozen relief layout must contain finite sites');
+    }
     const seed = (p.seed ?? this.fallbackSeed) >>> 0;
     const rand = mulberry32(seed);
     // Base wave field (v16 superposition term). Re-seeded per call so same p.seed → same
@@ -810,6 +818,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
       lloydRelax(sites, p, lloydSamples, warpFn, cartesianCount, bruteForce);
     }
 
+    if (frozenSites) sites = frozenSites.map(site => ({x: site.x, y: site.y, radius: 0}));
     captureSites?.(sites);
 
     // NaN guards on the constant metric frame (crafted params / direct construction).
@@ -883,31 +892,22 @@ export class VoronoiReliefGen implements ReliefGenerator {
     // The first competitors only seed an upper bound. A complete sparse radius
     // search then minimizes all potentially constraining bisectors in this metric.
     const dbCap = p.meshX + p.meshY;
-    const siteDist = (a: number, b: number): number => {
-      const dx = sites[a].x - sites[b].x, dy = sites[a].y - sites[b].y;
-      return metricScale <= 1.0001 ? Math.hypot(dx, dy)
-        : Math.hypot((dx * cosA + dy * sinA) * metricScale, -dx * sinA + dy * cosA);
-    };
-    const seedPlane = (f1: number, distance: number, owner: number, index: number): number => {
-      if (index < 0 || !Number.isFinite(distance)) return dbCap;
-      const separation = siteDist(owner, index);
-      return separation === 0 ? dbCap : Math.max(0, (distance - f1) * (distance + f1) / (2 * separation));
-    };
+    const seedPlane = (distance: number, owner: number, index: number, x: number, y: number): number =>
+      index < 0 || !Number.isFinite(distance) ? dbCap : grid.bisectorDistance(x, y, owner, index, cosA, sinA, metricScale);
     const boundarySeed = (f1: number, f2: number, f3: number, f4: number,
-      owner: number, i2: number, i3: number, i4: number): number => Math.min(dbCap,
-      seedPlane(f1, f2, owner, i2), seedPlane(f1, f3, owner, i3), seedPlane(f1, f4, owner, i4));
+      owner: number, i2: number, i3: number, i4: number, x: number, y: number): number => {
+      const plane = Math.min(seedPlane(f2, owner, i2, x, y), seedPlane(f3, owner, i3, x, y), seedPlane(f4, owner, i4, x, y));
+      // Inflate the search bound only. The complete traversal recomputes the actual minimum.
+      const roundoff = 64 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), f1, dbCap) * metricScale;
+      return Math.min(dbCap, plane + roundoff);
+    };
     const boundaryDist = (f1: number, f2: number, f3: number, f4: number,
       owner: number, i2: number, i3: number, i4: number, x: number, y: number): number => {
-      let bound = boundarySeed(f1, f2, f3, f4, owner, i2, i3, i4);
+      let bound = boundarySeed(f1, f2, f3, f4, owner, i2, i3, i4, x, y);
       if (!bruteForce) return grid.boundaryDistance(x, y, owner, f1, bound, cosA, sinA, metricScale);
-      // Independent full population path remains the geometry oracle.
+      // Full-population path checks index completeness; independent plane arithmetic lives in the test oracle.
       for (let index = 0; index < sites.length; index++) {
-        const separation = siteDist(owner, index);
-        if (separation === 0) continue;
-        const dx = x - sites[index].x, dy = y - sites[index].y;
-        const distance = metricScale <= 1.0001 ? Math.hypot(dx, dy)
-          : Math.hypot((dx * cosA + dy * sinA) * metricScale, -dx * sinA + dy * cosA);
-        bound = Math.min(bound, Math.max(0, (distance - f1) * (distance + f1) / (2 * separation)));
+        bound = Math.min(bound, grid.bisectorDistance(x, y, owner, index, cosA, sinA, metricScale));
       }
       return bound;
     };
@@ -1099,7 +1099,7 @@ export class VoronoiReliefGen implements ReliefGenerator {
         const radius = JUNCTION_SUPPORT_RATIO * Math.max(f1, 1e-9);
         const neighborhood = bruteForce
           ? {distance: boundaryDist(f1, f2, f3, f4, ownerIdx, idx2, idx3, idx4, qx, qy), candidates: withinRadius(qx, qy, radius)}
-          : grid.boundaryNeighborhood(qx, qy, ownerIdx, f1, boundarySeed(f1, f2, f3, f4, ownerIdx, idx2, idx3, idx4), cosA, sinA, metricScale, radius);
+          : grid.boundaryNeighborhood(qx, qy, ownerIdx, f1, boundarySeed(f1, f2, f3, f4, ownerIdx, idx2, idx3, idx4, qx, qy), cosA, sinA, metricScale, radius);
         const db = neighborhood.distance;
         // F3 is a continuous order statistic even when third/fourth membership swaps.
         const jn = Number.isFinite(f3)

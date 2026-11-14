@@ -18,6 +18,8 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-junction-mutants-') as temp:
         shutil.copy2(ROOT / name, destination / name)
     (destination / 'node_modules').symlink_to(ROOT / 'node_modules', target_is_directory=True)
     shutil.copy2(ROOT / 'cli/relief-support.spec.ts', destination / 'cli/relief-support.spec.ts')
+    shutil.copy2(ROOT / 'cli/relief-fixtures.ts', destination / 'cli/relief-fixtures.ts')
+    shutil.copytree(ROOT / 'cli/fixtures/relief-geometry-bb9', destination / 'cli/fixtures/relief-geometry-bb9')
     sampler = destination / 'src/noise/voronoi-relief.ts'
     grid = destination / 'src/noise/site-grid.ts'
     originals = {path: path.read_text() for path in [sampler, grid]}
@@ -33,6 +35,9 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-junction-mutants-') as temp:
          'seamScale, () => edgeHash01(Math.min(ownerIdx, idx3), Math.max(ownerIdx, idx3), seed + 53),', 'junction'),
         ('rank-side', sampler, r'const edgeSide = edgeShared \+ ownerFade \* \(localSide - edgeShared\);',
          'const edgeSide = edgeHash01(ownerIdx, idx3, seed + 59);', 'junction'),
+        ('relative-plane', grid, r'return Math.max\(0, separation / 2 - qx \* \(dx / separation\) - qy \* \(dy / separation\)\);',
+         'const a = Math.hypot(qx - dx, qy - dy), b = Math.hypot(qx, qy); return Math.max(0, (a - b) * (a + b) / (2 * separation));',
+         'near-coincident relative-plane'),
         ('bisector', grid, r'if \(candidate.index === owner\) continue;',
          'if (candidate.index >= 0) continue;', 'bisector oracle'),
     ]

@@ -31,8 +31,10 @@ Both passes minimize all potentially constraining bisectors. In the actual
 stretched/rotated Euclidean coordinates, triangle inequality gives
 `bij = (Fj-F1)(Fj+F1)/(2 Dij) >= (Fj-F1)/2`. A seeded bound B excludes only
 competitors beyond `F1+2B`, enlarged for floating-point rounding. The sparse bucket
-query visits every remaining candidate. Positive separating distances are not
-replaced by a denominator floor. Identical positions have no separating plane;
+query visits every remaining candidate. Plane evaluation uses relative transformed displacement and a normalized plane
+normal, avoiding cancellation between separately rounded query radii. Search
+seeds are inflated conservatively before the complete traversal recomputes final
+minima. Positive separating distances are not replaced by a denominator floor. Identical positions have no separating plane;
 only those planes are omitted, preserving IDs, pins, field weights and lower-ID
 ownership. The existing panel-size cap remains the degenerate one-site fallback.
 The independent oracle evaluates all transformed planes without this pruning rule.

@@ -18,8 +18,8 @@ surface. Do not retain two independent failure authorities.
 The radius is positive even at zero nearest distance. Incident sites have equal
 weight in the saturated junction core; all other supported sites fade smoothly to
 zero weight at the outer radius. Normalization always has positive owner support.
-Shared crest strength approaches the existing continuous wall-noise field, which
-avoids quadratic edge-pair work and preserves pair behavior away from junctions.
+Shared crest strength interpolates site-supported values throughout cells. This
+replaces independent per-edge strength hashes and avoids per-pixel all-pairs work.
 The three production convergence fixtures remain. Isolated static, slope and shared
 mutants must fail them or their fixed-Pass-1 sibling limits. The documented regular
 lattice reproduces the outer-membership defect; distinct coincident sites test the
@@ -43,3 +43,7 @@ author work resumed; its incomplete receipt and logs are preserved under /tmp.
 - [x] Preserve coincident IDs and skip only zero separating planes.
 - [x] Copy the approved strict-basin/sharp-dip separation and its controls from 386821c.
 - [ ] Freeze final rank-support source, complete gates and inspect all four relief comparisons.
+
+- [x] Replace radial-difference planes with stable relative-coordinate projections in seeds and final minima.
+- [x] Add off-axis near-coincident relative-plane oracle regressions.
+- [ ] Freeze and verify the relative-plane correction with normal hooks.
