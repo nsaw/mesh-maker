@@ -9,7 +9,7 @@ import type { ReliefAttractorMode, ReliefBaseMode, ReliefCrestClipStatus, Relief
 /** Every DRAPE slider (src/drape-controls.ts) is a MeshState key. */
 export interface MeshState extends DrapeSettings {
   mode: 'noise' | 'depthmap' | 'drape';
-  viewMode: 'solid' | 'wireframe' | 'both' | 'points';
+  viewMode: 'solid' | 'wireframe' | 'both' | 'points' | 'plan';
   exportFormat: 'stl' | 'obj' | '3dm' | 'heightmap' | 'sbp';
   // Noise params
   noiseType: 'simplex' | 'perlin' | 'ridged' | 'fbm' | 'voronoi'
@@ -370,7 +370,7 @@ const ENUM_VALUES: {
     worley: true, billow: true, turbulence: true, hybrid: true, hetero: true, domainwarp: true,
     gabor: true, wavelet: true, 'voronoi-relief': true,
   },
-  viewMode: { solid: true, wireframe: true, both: true, points: true },
+  viewMode: { solid: true, wireframe: true, both: true, points: true, plan: true },
   viewMaterial: { elevation: true, neutral: true },
   drapeWindMode: { off: true, wind: true, pressure: true },
   reliefPolarity: { pockets: true, domes: true },

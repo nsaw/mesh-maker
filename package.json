@@ -39,7 +39,8 @@
     "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs",
     "test:fit-frame": "tsx cli/fit-frame.spec.ts",
     "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs",
-    "test:relief-editor": "tsx cli/relief-editor.spec.ts"
+    "test:relief-editor": "tsx cli/relief-editor.spec.ts",
+    "test:relief-editor-browser": "node scripts/ui/relief-editor.spec.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

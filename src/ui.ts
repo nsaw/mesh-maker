@@ -1,3 +1,4 @@
+import { buildCellEditor, changeReliefParams, reliefControlValue, restoreReliefDocument } from './relief-editor-ui';
 import { syncMobilePanes } from './mobile-layout';
 import { noiseGeneration } from './noise/controller';
 import { numericDomain } from './numeric-domain';
@@ -44,6 +45,7 @@ export function buildSidebar(): void {
   const view = document.getElementById('viewPane')!;
   shape.replaceChildren(buildPresetSection(), buildMeshDimensionsSection());
   generator.replaceChildren(
+    ...(isRelief ? [buildCellEditor()] : []),
     buildNoiseParametersSection(),
     ...(isRelief ? buildReliefSections() : [buildPeakValleySection(), buildAdvancedNoiseSection()]),
     buildSmoothingSection(), buildDepthMapSection(), ...buildDrapeSections(),
@@ -112,7 +114,7 @@ function buildSliderLabel(label: string, valueId: string, valueText: string, bad
 }
 
 function slider(key: string, label: string, min: number, max: number, step: number, badgeText = ''): HTMLDivElement {
-  const value = STATE.mode === 'drape' && key === 'baseThickness' ? STATE.drapeStock : STATE[key as keyof typeof STATE] as number;
+  const value = STATE.mode === 'drape' && key === 'baseThickness' ? STATE.drapeStock : (reliefControlValue(key) ?? STATE[key as keyof typeof STATE]) as number;
   const row = createElement('div', 'control-row');
   const controlLabel = buildSliderLabel(label, `val_${key}`, '', badgeText);
   const input = createElement('input');
@@ -131,7 +133,7 @@ function enumSelect(key: string, label: string, options: Array<[string, string]>
   const sel = createElement('select', 'select-input') as HTMLSelectElement;
   sel.id = `sl_${key}`;
   sel.dataset.key = key;
-  const current = String(STATE[key as keyof typeof STATE]);
+  const current = String(reliefControlValue(key) ?? STATE[key as keyof typeof STATE]);
   sel.dataset.default = String(DEFAULTS[key as keyof typeof DEFAULTS] ?? current);
   for (const [value, text] of options) {
     const opt = createElement('option') as HTMLOptionElement;
@@ -752,6 +754,7 @@ function wireControls(): void {
         return;
       }
       const v = readRangeValue(sl);
+      if (STATE.mode === 'noise' && changeReliefParams({[key]: v})) { syncRange(sl, v); return; }
       (STATE as unknown as Record<string, unknown>)[key] = v;
       syncRange(sl, v);
       if (key.startsWith('relief')) syncReliefControls();
@@ -815,6 +818,7 @@ function wireControls(): void {
 
   const domed = document.getElementById('sl_reliefInvertProfile') as HTMLInputElement | null;
   domed?.addEventListener('change', () => {
+    if (changeReliefParams({reliefInvertProfile: domed.checked ? 1 : 0})) return;
     STATE.reliefInvertProfile = domed.checked ? 1 : 0;
     STATE.activePreset = null;
     STATE.activeProfile = null;
@@ -839,6 +843,7 @@ function wireControls(): void {
   document.querySelectorAll<HTMLSelectElement>('select[data-key]').forEach(sel => {
     const key = sel.dataset.key!;
     sel.addEventListener('change', () => {
+      if (STATE.mode === 'noise' && changeReliefParams({[key]: sel.value})) return;
       (STATE as unknown as Record<string, unknown>)[key] = sel.value;
       if (key.startsWith('relief')) syncReliefControls();
       // Shading is view-only: swap the material, keep the mesh and the active preset.
@@ -917,7 +922,9 @@ function wireSectionCollapse(): void {
   if (sel) {
     sel.value = STATE.noiseType;
     sel.addEventListener('change', () => {
+      if (changeReliefParams({noiseType: sel.value as typeof STATE.noiseType})) return;
       STATE.noiseType = sel.value as typeof STATE.noiseType;
+      restoreReliefDocument();
       if (STATE.activePreset) {
         STATE.activePreset = null;
       }
@@ -933,7 +940,9 @@ function wireSectionCollapse(): void {
       if (!seedEl.value.trim()) { randomSeed(); return; }
       const value = seedEl.value.trim();
       const parsed = Number(value);
-      STATE.seed = Number.isFinite(parsed) ? Math.trunc(parsed) : hashString(value);
+      const nextSeed = Number.isFinite(parsed) ? Math.trunc(parsed) : hashString(value);
+      if (changeReliefParams({seed: nextSeed})) return;
+      STATE.seed = nextSeed;
       seedEl.value = String(STATE.seed);
       generateMesh();
     });
@@ -962,6 +971,7 @@ function wireSectionCollapse(): void {
       const key = presetSel.value;
       if (!key) return;
       if (!CNC_PRESETS[key]) return;
+      if (changeReliefParams(presetState(key))) { buildSidebar(); return; }
       Object.assign(STATE, presetState(key));
       STATE.activePreset = key;
       STATE.activeProfile = null;
@@ -975,6 +985,7 @@ function wireSectionCollapse(): void {
     btn.addEventListener('click', () => {
       const p = PROFILES[(btn as HTMLElement).dataset.profile!];
       if (!p) return;
+      if (changeReliefParams(p)) { buildSidebar(); return; }
       Object.keys(p).forEach(k => { (STATE as unknown as Record<string, unknown>)[k] = p[k]; });
       STATE.activeProfile = (btn as HTMLElement).dataset.profile!;
       STATE.activePreset = null;
@@ -1214,7 +1225,9 @@ async function loadReliefMaster(file: File, revision: number): Promise<void> {
 }
 
 export function randomSeed(): void {
-  STATE.seed = Math.floor(Math.random() * 99999);
+  const seed = Math.floor(Math.random() * 99999);
+  if (changeReliefParams({seed})) { buildSidebar(); return; }
+  STATE.seed = seed;
   const el = document.getElementById('seedInput') as HTMLInputElement | null;
   if (el) el.value = String(STATE.seed);
   generateMesh();

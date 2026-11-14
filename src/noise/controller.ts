@@ -39,6 +39,7 @@ export class NoiseGeneration {
   private request: Request | null = null;
   private full: NoiseSurface | null = null;
   private error: string | null = null;
+  private reliefListeners = new Set<(source: NonNullable<NoiseSurface['reliefSource']>, revision: number) => void>();
   private tracked = false;
   private gesture = 0;
   private dragging = false;
@@ -89,6 +90,11 @@ export class NoiseGeneration {
     const source = this.full?.reliefSource;
     return source && this.params && !this.exportBlock(this.params) ? publishReliefSource(source, source.params) : null;
   }
+
+  subscribeFullRelief(listener: (source: NonNullable<NoiseSurface['reliefSource']>, revision: number) => void): () => void {
+    this.reliefListeners.add(listener); return () => { this.reliefListeners.delete(listener); };
+  }
+  get sourceRevision(): number { return this.revision; }
 
   get failed(): boolean { return this.error !== null; }
   get completionToken(): string { return `${this.revision}:${this.gesture}`; }
@@ -179,6 +185,13 @@ export class NoiseGeneration {
     finally {
       this.onBusy(false);
       request.settle({ surface, revision: request.revision });
+    }
+    if (request.quality === 'full' && surface.reliefSource) {
+      const source = surface.reliefSource;
+      queueMicrotask(() => {
+        if (this.revision !== request.revision || this.full !== surface) return;
+        for (const listener of this.reliefListeners) listener(publishReliefSource(source, source.params), request.revision);
+      });
     }
     // Coalesce continuously arriving input. Only the newest immutable request follows this frame.
     if (request.quality === 'preview' && this.dragging && request.gesture === this.gesture

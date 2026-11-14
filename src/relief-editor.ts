@@ -1,4 +1,4 @@
-import { captureReliefSourceProject, copyReliefProject, parseReliefProject, ReliefProjectHistory, type ReliefProject, type ReliefProjectParams, type ProjectSave } from './relief-project';
+import { captureReliefSourceProject, copyReliefProject, parseReliefProject, ReliefProjectHistory, MAX_PROJECT_BYTES, type ReliefProject, type ReliefProjectParams, type ProjectSave } from './relief-project';
 import { describeReliefQuery, sampleReliefParamsFromState } from './noise/voronoi-relief';
 import { editReliefSite } from './noise/relief-sites';
 import type { NoiseSurface } from './noise/surface';
@@ -28,6 +28,7 @@ export class ReliefEditor {
   private history: ReliefProjectHistory | null = null;
   private pending: Partial<ReliefProjectParams> = {};
   private epoch = 0;
+  private importSequence = 0;
   private gesture = false;
   private busy = false;
   onChange: () => void = () => undefined;
@@ -40,7 +41,7 @@ export class ReliefEditor {
   get running(): boolean { return this.busy; }
   get hasPending(): boolean { return Object.keys(this.pending).length > 0; }
   pendingValue(key: keyof ReliefProjectParams): ReliefProjectParams[typeof key] | undefined { return this.pending[key]; }
-  private changed(): void { this.epoch++; this.jobs.cancel(); this.busy = false; this.onChange(); }
+  private changed(): void { this.epoch++; this.importSequence++; this.jobs.cancel(); this.busy = false; this.onChange(); }
   navigation(): void { this.cancelGesture(); this.changed(); }
   freeze(source: NonNullable<NoiseSurface['reliefSource']>): void {
     if (this.history) return;
@@ -51,6 +52,7 @@ export class ReliefEditor {
     if (!this.history) return;
     this.pending = {...this.pending, ...patch}; this.changed();
   }
+  pendingParams(): ReliefProjectParams | null { return this.history ? {...this.history.current.params, ...this.pending} : null; }
   discardPending(): void { this.pending = {}; this.changed(); }
   updateParams(patch: Partial<ReliefProjectParams>): void {
     if (!this.history) return;
@@ -76,7 +78,8 @@ export class ReliefEditor {
     if (!this.history) return;
     const project = this.history.current;
     project.sites = editReliefSite(project.sites, project.params.meshX, project.params.meshY, edit);
-    this.history.replace(project); this.changed();
+    if (this.gesture) this.history.updateGesture(project); else this.history.replace(project);
+    this.changed();
   }
   pin(id: number, pinned: boolean): void {
     if (!this.history) return;
@@ -90,15 +93,24 @@ export class ReliefEditor {
   save(): ProjectSave { if (!this.history) throw new Error('Freeze cells before saving'); return this.history.captureSave(); }
   markSaved(save: ProjectSave): boolean { const saved = this.history?.markSaved(save) ?? false; this.onChange(); return saved; }
   async open(text: string): Promise<boolean> {
-    const epoch = this.epoch, candidate = parseReliefProject(text);
-    this.busy = true; this.onChange();
+    return this.openFile({size: new TextEncoder().encode(text).length, text: async () => text});
+  }
+  /** Selection owns the read and preflight phases, including when neither has committed yet. */
+  async openFile(file: {size: number; text(): Promise<string>}): Promise<boolean> {
+    const epoch = this.epoch, sequence = ++this.importSequence;
+    this.jobs.cancel(); this.busy = true; this.onChange();
     try {
+      if (file.size > MAX_PROJECT_BYTES) throw new Error('Project exceeds the supported file size');
+      const text = await file.text();
+      if (sequence !== this.importSequence || epoch !== this.epoch) return false;
+      const candidate = parseReliefProject(text);
       await this.jobs.preflight(copyReliefProject(candidate));
-      if (epoch !== this.epoch || this.gesture) return false;
+      if (sequence !== this.importSequence || epoch !== this.epoch || this.gesture) return false;
       if (this.history) this.history.replace(candidate);
       else this.history = new ReliefProjectHistory(candidate);
+      this.history.markSaved(this.history.captureSave());
       this.pending = {}; this.changed(); return true;
-    } finally { if (epoch === this.epoch) { this.busy = false; this.onChange(); } }
+    } finally { if (sequence === this.importSequence) { this.busy = false; this.onChange(); } }
   }
   async relax(): Promise<boolean> {
     const project = this.current;

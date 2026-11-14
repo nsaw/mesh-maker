@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import {readFile, mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright';
+import {preview} from 'vite';
+
+const source = await readFile(new URL('../../src/state.ts', import.meta.url), 'utf8');
+const version = Number(source.match(/CURRENT_PAYLOAD_VERSION = (\d+)/)?.[1]);
+const config = {_v: version, noiseType: 'voronoi-relief', meshX: 8, meshY: 6, resolution: 48, reliefCellSize: 2,
+  distortion: 0, reliefRadialFociCount: 0, reliefAttractorMode: 'none', reliefRelaxIterations: 0};
+const encoded = Buffer.from(JSON.stringify(config)).toString('base64url');
+const xy = project => {const bytes = Buffer.from(project.sites.xyFloat64LE, 'base64'); return Array.from({length: project.sites.count * 2}, (_, i) => bytes.readDoubleLE(i * 8));};
+let server, browser;
+async function download(page, button) {
+  const waiting = page.waitForEvent('download', {timeout: 8000}); await page.click(button); let file; try {file = await waiting;} catch (error) {process.stderr.write(await page.locator('#toast').innerText() + '\n'); await page.screenshot({path:'screenshots/playwright/editor-failure.png'}); throw error;}
+  const stream = await file.createReadStream(), chunks = []; for await (const chunk of stream) chunks.push(chunk); return Buffer.concat(chunks);
+}
+const save = async page => JSON.parse((await download(page, '#btnSaveProject')).toString());
+const idle = async page => {await page.waitForFunction(() => !document.getElementById('genOverlay')?.classList.contains('visible'));};
+async function point(page, x, y) {
+  const rect = await page.locator('#cellOverlay').boundingBox(); assert(rect);
+  const height = Math.max(6 * 1.15, 8 * 1.15 * rect.height / rect.width), width = height * rect.width / rect.height;
+  return {x: rect.x + rect.width / 2 + (x - 4) * rect.width / width, y: rect.y + rect.height / 2 - (y - 3) * rect.height / height, inch: rect.width / width};
+}
+try {
+  server = await preview({preview: {host: '127.0.0.1', port: 0, strictPort: true}});
+  const address = server.httpServer.address(); assert(address && typeof address !== 'string');
+  const url = `http://127.0.0.1:${address.port}/?c=${encoded}`;
+  browser = await chromium.launch();
+  await mkdir('screenshots/playwright', {recursive: true});
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}}), errors = [];
+  page.on('pageerror', error => {errors.push(error.message); process.stderr.write(error.stack + '\n');});
+  await page.route(/^https:\/\//, route => route.abort());
+  await page.goto(url); await idle(page); await page.click('#btnFreezeCells');
+  await page.waitForSelector('#cellOverlay', {state: 'visible'}); await idle(page);
+  await page.click('#btnZoomExtents');
+  const initial = await save(page), before = await download(page, '#btnExport'), initialXY = xy(initial);
+  const index = initial.sites.ids.findIndex((_, i) => initialXY[i * 2] > 1 && initialXY[i * 2] < 6 && initialXY[i * 2 + 1] > 1 && initialXY[i * 2 + 1] < 5); assert(index >= 0);
+  const start = await point(page, initialXY[index * 2], initialXY[index * 2 + 1]);
+  await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(start.x + start.inch, start.y, {steps: 8}); await page.mouse.up(); await idle(page);
+  const moved = await save(page), movedXY = xy(moved);
+  assert(Math.abs(movedXY[index * 2] - initialXY[index * 2] - 1) < 0.02, 'actual mouse drag moves the producer site one inch');
+  assert.notDeepEqual(await download(page, '#btnExport'), before, 'the actual exported mesh changes after the edit');
+  await page.click('#btnCellUndo'); await idle(page);
+  assert.deepEqual(await download(page, '#btnExport'), before, 'one undo restores all emitted STL bytes');
+  assert.deepEqual((await save(page)).sites, initial.sites);
+  await page.mouse.click(start.x, start.y);
+  await page.locator('#cellOverlay').press('ArrowRight'); await idle(page);
+  assert.equal(xy(await save(page))[index * 2], initialXY[index * 2] + 0.01);
+  await page.click('#btnCellUndo'); await idle(page);
+  await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(start.x + start.inch, start.y);
+  await page.locator('#cellOverlay').dispatchEvent('pointercancel', {pointerId: 1, pointerType: 'mouse'}); await page.mouse.up(); await idle(page);
+  assert.deepEqual((await save(page)).sites, initial.sites, 'pointercancel rolls the actual mouse transaction back');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x:start.x,y:start.y,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x:start.x+start.inch,y:start.y,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x:start.x+start.inch,y:start.y,id:1},{x:start.x+start.inch+30,y:start.y+30,id:2}]});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await idle(page);
+  assert.deepEqual((await save(page)).sites, initial.sites, 'second real touch cancels the transaction');
+  await page.mouse.click(start.x, start.y); await page.check('#cellPinned');
+  const pinned = await save(page); assert.equal(pinned.sites.pinned[index], 1);
+  await page.click('#cellTool_erase'); await page.mouse.click(start.x, start.y); await idle(page);
+  const erased = await save(page); assert.equal(erased.sites.count, initial.sites.count - 1); assert(!erased.sites.ids.includes(initial.sites.ids[index]));
+  await page.click('#cellTool_add'); const addPoint = await point(page, 0.3, 0.3); await page.mouse.click(addPoint.x, addPoint.y); await idle(page);
+  const added = await save(page); assert.equal(added.sites.count, initial.sites.count);
+  for (const id of erased.sites.ids) assert(added.sites.ids.includes(id), 'surviving cell identities persist');
+  await page.locator('#cellProjectInput').setInputFiles({name: 'exact.mcproject', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned))});
+  await page.waitForFunction(() => document.getElementById('cellEditorStatus')?.textContent?.includes('Saved.')); await idle(page);
+  assert.deepEqual((await save(page)).sites, pinned.sites, 'Save/Open preserves exact Float64 sites, identities and pins');
+  await page.locator('#cellProjectInput').setInputFiles({name: 'corrupt.mcproject', mimeType: 'application/json', buffer: Buffer.from('{')});
+  await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('JSON')); assert.deepEqual((await save(page)).sites, pinned.sites);
+  await page.locator('#sl_reliefCellSize').evaluate(el => {el.value = '1'; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));});
+  assert.match(await page.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+  assert.deepEqual((await save(page)).sites, pinned.sites, 'placement settings cannot replace manual sites implicitly');
+  await page.click('#btnCellDiscard');
+  for (const mode of ['solid', 'wireframe', 'both', 'points', 'plan']) {await page.click(`[data-view="${mode}"]`); await idle(page);}
+  await page.click('[data-mode="depthmap"]'); await page.click('[data-mode="noise"]'); await idle(page);
+  assert.deepEqual((await save(page)).sites, pinned.sites, 'mode navigation retains the procedural authoring document');
+  await page.screenshot({path: 'screenshots/playwright/relief-editor-1440.png'});
+  assert.deepEqual(errors, []);
+  await page.close();
+  for (const width of [390, 430]) {
+    const phone = await browser.newPage({viewport: {width, height: 664}, isMobile: true, hasTouch: true});
+    await phone.route(/^https:\/\//, route => route.abort()); await phone.goto(url); await idle(phone);
+    await phone.click('#tab-generator');
+    if (await phone.locator('.cell-editor .section-header').getAttribute('aria-expanded') === 'false') await phone.click('.cell-editor .section-header');
+    await phone.click('#btnFreezeCells'); await phone.waitForSelector('#cellOverlay', {state: 'visible'}); await idle(phone);
+    const targets = await phone.locator('.cell-editor-actions button').evaluateAll(buttons => buttons.filter(button => !button.hidden).map(button => ({id: button.id, height: button.getBoundingClientRect().height, size: parseFloat(getComputedStyle(button).fontSize)})));
+    for (const target of targets) {assert(target.height >= 44, target.id); assert(target.size >= 13, target.id);}
+    await phone.locator('#sheetHandle').focus(); await phone.keyboard.press('Home');
+    const stage = await phone.locator('#canvasWrap').boundingBox(); assert(stage.height >= 664 * 0.70, 'editor retains the mobile peek stage');
+    await phone.screenshot({path: `screenshots/playwright/relief-editor-${width}.png`}); await phone.close();
+  }
+  process.stdout.write('Production cell editor drag/undo STL bytes, keyboard, pointer cancellation, pins, identity, project files, pending layout, mode ownership and phone targets passed.\n');
+} finally {
+  if (browser) await browser.close();
+  if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+}

@@ -27,6 +27,7 @@ export function setupInteraction(): void {
   let dragStartPanX = 0, dragStartPanY = 0;
 
   wrap.addEventListener('mousedown', e => {
+    if (STATE.viewMode === 'plan') return;
     e.preventDefault();
     dragStartX = e.clientX; dragStartY = e.clientY;
     if (e.button === 2 || e.shiftKey || e.button === 1) {
@@ -93,6 +94,7 @@ export function setupInteraction(): void {
   let touchStartOrbit = 0, touchStartTilt = 0;
 
   wrap.addEventListener('touchstart', e => {
+    if (STATE.viewMode === 'plan') return;
     e.preventDefault();
     touches = [...e.touches];
     if (touches.length === 2) {
@@ -104,6 +106,7 @@ export function setupInteraction(): void {
   }, { passive: false });
 
   wrap.addEventListener('touchmove', e => {
+    if (STATE.viewMode === 'plan') return;
     e.preventDefault();
     const cur = [...e.touches];
 

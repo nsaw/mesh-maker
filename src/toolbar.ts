@@ -1,3 +1,4 @@
+import { applyCellLayout, reliefEditor, restoreReliefDocument } from './relief-editor-ui';
 import { revealSceneForFit } from './mobile-layout';
 import { showSidebarPane } from './sidebar-state';
 import { updateEffectiveOffsetDisplay } from './sbp-export';
@@ -14,6 +15,7 @@ export function setupTabs(): void {
   // Mode tabs
   document.querySelectorAll('.mode-tab').forEach(btn => {
     btn.addEventListener('click', () => {
+      reliefEditor.navigation();
       showSidebarPane('controls', false);
       let prevMode = STATE.mode;
       document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
@@ -29,7 +31,7 @@ export function setupTabs(): void {
 
       // NOISE's board (size and material thickness) is kept while another tab owns the controls.
       if (prevMode === 'noise' && (STATE.mode === 'depthmap' || STATE.mode === 'drape')) saveNoiseDims();
-      if (STATE.mode === 'noise' && prevMode !== 'noise') { restoreNoiseDims(); buildSidebar(); }
+      if (STATE.mode === 'noise' && prevMode !== 'noise') { restoreNoiseDims(); restoreReliefDocument(); buildSidebar(); }
 
       // A loaded relief master owns DEPTH MAP mode: restore its label, size and stock, and never
       // let the demo image stand in for it there.
@@ -105,7 +107,7 @@ export function updateExportControls(): void {
 }
 
 export function setupToolbar(): void {
-  document.getElementById('btnRegenerate')!.addEventListener('click', generateMesh);
+  document.getElementById('btnRegenerate')!.addEventListener('click', () => { void applyCellLayout(); });
   document.getElementById('btnRandomSeed')!.addEventListener('click', randomSeed);
   document.getElementById('btnZoomExtents')!.addEventListener('click', () => revealSceneForFit(zoomExtents));
   document.getElementById('btnResetCamera')!.addEventListener('click', () => {

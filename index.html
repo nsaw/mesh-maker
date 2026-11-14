@@ -93,6 +93,7 @@
         <button type="button" class="view-btn active" data-view="solid" aria-label="Solid view">Solid</button>
         <button type="button" class="view-btn" data-view="wireframe" aria-label="Wireframe view">Wire</button>
         <button type="button" class="view-btn" data-view="both" aria-label="Solid and wireframe view">Both</button>
+        <button type="button" class="view-btn" data-view="plan" aria-label="Plan view">Plan</button>
         <button type="button" class="view-btn" data-view="points" aria-label="Points view">Points</button>
       </div>
       <div class="viewport-actions">
@@ -105,6 +106,7 @@
     </div>
     <div class="canvas-wrap" id="canvasWrap">
       <canvas id="viewport"></canvas>
+      <canvas id="cellOverlay" class="cell-overlay" tabindex="0" aria-label="Cell plan. Arrow keys move selected cell, Delete erases, Escape cancels." hidden></canvas>
       <div class="dims-overlay" id="dimsOverlay"></div>
       <div class="stats-overlay" id="statsOverlay"></div>
       <div class="generating-overlay" id="genOverlay"><div class="generating-spinner"></div></div>
