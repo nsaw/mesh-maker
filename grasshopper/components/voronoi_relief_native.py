@@ -8,7 +8,7 @@
 #   - a height-field grid that drops into MeshCraft | Shape unchanged
 #   - the underlying Voronoi cell curves for Brep editing or baking
 #
-# V2 (v18 parity with the web sampler's boundary-distance construction):
+# V2 boundary-distance construction:
 #   - BOUNDARY-DISTANCE WALLS: d_b = (d2-d1)/2 is the true distance to the
 #     shared Voronoi boundary; the wall spans seam_depth of the per-cell
 #     inradius from the crest plateau to the inset polygonal floor. Every
@@ -71,9 +71,9 @@
 # Notes:
 # - z_values is normalized [0,1]. Wire into Shape with `amplitude` = ridge
 #   height above the deepest cell point. `offset` shifts the whole field.
-# - O(N_sites^2) site rejection + O(grid * N_sites) pixel sampling. For
-#   ~200 sites at 128x96 grid, expect 3-8 sec in IronPython. If too slow,
-#   port the inner loops to MeshCraftNoise.dll.
+# - Site rejection and pixel sampling retain full scans. Lloyd fallback uses
+#   exact buckets with its original sampling density. Host timing requires a
+#   separate IronPython measurement.
 
 import Rhino
 import Rhino.Geometry as rg
@@ -448,8 +448,8 @@ def _halton(index, base):
     return result
 
 def lloyd_fallback(pts):
-    # Halton-sample centroid pass (mirrors the web sampler's lloydRelax) --
-    # keeps relaxation working when ghcomp.Voronoi is unavailable.
+    # Halton-sample centroid pass when ghcomp.Voronoi is unavailable.
+    # This native fallback retains its own ownership and update contract.
     n = len(pts)
     if n == 0:
         return pts
