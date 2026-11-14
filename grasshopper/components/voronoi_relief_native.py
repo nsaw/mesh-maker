@@ -580,7 +580,7 @@ def lloyd_fallback(pts):
     for si in xrange(samples):
         x = _halton(si + 1, 2) * mesh_x
         y = _halton(si + 1, 3) * mesh_y
-        best = lookup.nearest(x, y, 1.0e30)
+        best = lookup.nearest(x, y)
         sum_x[best] += x
         sum_y[best] += y
         counts[best] += 1
@@ -664,14 +664,14 @@ site_coordinate_scale = max([1.0] + [abs(v) for p in site_positions for v in p])
 # on a few hundred sites is negligible next to the pixel loop.
 inradius = [cell_size * 0.5] * n_sites
 for k in xrange(n_sites):
-    best = 1.0e30
+    best = float('inf')
     for m in xrange(n_sites):
         if m == k: continue
         dx = sx[m] - sx[k]
         dy = sy[m] - sy[k]
         dd = dx * dx + dy * dy
         if dd < best: best = dd
-    if best < 1.0e30:
+    if not math.isinf(best):
         inradius[k] = math.sqrt(best) * 0.5
 
 # v17 size-depth coupling: bigger cells carve somewhat deeper. The per-cell inradius
@@ -746,7 +746,7 @@ for j in xrange(g_rows):
         if math.isinf(best3): owner3 = -1
         if math.isinf(best4): owner4 = -1
         d1 = math.sqrt(best1)
-        d3 = math.sqrt(best3) if not math.isinf(best3) else 1.0e15
+        d3 = math.sqrt(best3)
         # v18 BOUNDARY-DISTANCE CONSTRUCTION. d_b is the EXACT distance to the shared
         # Voronoi boundary: the bisector distance (dk^2 - d1^2)/(2*|sk - s1|), minimized
         # over the two nearest competitors (the third catches corner regions). Its level
@@ -795,7 +795,7 @@ for j in xrange(g_rows):
         inr = inradius[owner]
         if inr < 0.01: inr = 0.01
         # Scale-free junction proximity: (d3-d1)/(d3+d1) -> 0 at three-way corners.
-        jn = 1.0 - min(1.0, (d3 - d1) / max(1e-9, d3 + d1))
+        jn = 0.0 if math.isinf(d3) else 1.0 - min(1.0, (d3 - d1) / max(1e-9, d3 + d1))
         jn_s = (jn - 0.65) / 0.33
         if jn_s < 0.0: jn_s = 0.0
         elif jn_s > 1.0: jn_s = 1.0
