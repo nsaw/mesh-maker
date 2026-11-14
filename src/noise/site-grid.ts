@@ -111,6 +111,23 @@ export class SiteGrid {
     return result.sort((a, b) => a.index - b.index);
   }
 
+  /** Relative coordinates avoid cancellation between rounded radial distances. */
+  bisectorDistance(x: number, y: number, owner: number, index: number, cosA = 1, sinA = 0, scale = 1): number {
+    let dx = this.sites[index].x - this.sites[owner].x;
+    let dy = this.sites[index].y - this.sites[owner].y;
+    let qx = x - this.sites[owner].x, qy = y - this.sites[owner].y;
+    if (scale > 1.0001) {
+      const sx = (dx * cosA + dy * sinA) * scale;
+      dy = -dx * sinA + dy * cosA; dx = sx;
+      const tx = (qx * cosA + qy * sinA) * scale;
+      qy = -qx * sinA + qy * cosA; qx = tx;
+    }
+    const separation = Math.hypot(dx, dy);
+    // Only identical positions have no separating plane. Their IDs still own field weights.
+    if (separation === 0) return Infinity;
+    return Math.max(0, separation / 2 - qx * (dx / separation) - qy * (dy / separation));
+  }
+
   /** Exact capped bisector minimum. In the stretched Euclidean metric,
    * bij >= (Fj-F1)/2, so the radius F1+2B contains every possible improvement. */
   boundaryDistance(x: number, y: number, owner: number, nearest: number, bound: number,
@@ -125,13 +142,7 @@ export class SiteGrid {
     const candidates = this.withinRadius(x, y, Math.max(supportRadius, nearest + 2 * bound + margin), cosA, sinA, scale);
     for (const candidate of candidates) {
       if (candidate.index === owner) continue;
-      const dx = this.sites[owner].x - this.sites[candidate.index].x;
-      const dy = this.sites[owner].y - this.sites[candidate.index].y;
-      const separation = scale <= 1.0001 ? Math.hypot(dx, dy)
-        : Math.hypot((dx * cosA + dy * sinA) * scale, -dx * sinA + dy * cosA);
-      // Coincident stable IDs contribute to fields, but define no separating plane.
-      if (separation === 0) continue;
-      const distance = Math.max(0, (candidate.distance - nearest) * (candidate.distance + nearest) / (2 * separation));
+      const distance = this.bisectorDistance(x, y, owner, candidate.index, cosA, sinA, scale);
       bound = Math.min(bound, distance);
     }
     return {distance: bound, candidates};

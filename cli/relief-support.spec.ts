@@ -13,16 +13,16 @@ const sites=VoronoiReliefGen.sitesForTest(params,false);
 function planes(points: readonly {x:number;y:number}[],x:number,y:number,angle=0,scale=1) {
   const c=Math.cos(angle),s=Math.sin(angle);
   const transform=(x:number,y:number)=>({x:(x*c+y*s)*scale,y:-x*s+y*c});
-  const q=transform(x,y), transformed=points.map(p=>transform(p.x,p.y));
-  const ranked=transformed.map((p,index)=>({index,distance:Math.hypot(q.x-p.x,q.y-p.y)}))
+  const ranked=points.map((p,index)=>{const q=transform(p.x-x,p.y-y);return {index,distance:Math.hypot(q.x,q.y)};})
     .sort((a,b)=>a.distance-b.distance||a.index-b.index);
-  const owner=transformed[ranked[0].index];
+  const owner=points[ranked[0].index],q=transform(x-owner.x,y-owner.y);
   let minimum=8;
-  for(const p of transformed) {
-    const dx=p.x-owner.x,dy=p.y-owner.y,separation=Math.hypot(dx,dy);
+  for(const p of points) {
+    const delta=transform(p.x-owner.x,p.y-owner.y),separation=Math.hypot(delta.x,delta.y);
     if(separation===0)continue;
-    const numerator=(p.x-q.x)**2+(p.y-q.y)**2-((owner.x-q.x)**2+(owner.y-q.y)**2);
-    minimum=Math.min(minimum,Math.max(0,numerator/(2*separation)));
+    // Midpoint-relative projection uses no separately rounded query radii.
+    const plane=(delta.x/2-q.x)*(delta.x/separation)+(delta.y/2-q.y)*(delta.y/separation);
+    minimum=Math.min(minimum,Math.max(0,plane));
   }
   return {minimum,ranked};
 }
@@ -49,6 +49,24 @@ for(const points of [[{x:0,y:0},{x:0,y:0},{x:2,y:0}],Array.from({length:9},()=>(
   assert.equal(coincident.boundaryDistance(0,0,0,0,8),expected);
   assert.equal(coincident.withinRadius(0,0,1e-9).length,points.length===3?2:9);
 }
+// Off-axis near-coincident planes must not disappear through radial cancellation.
+for(const gap of [1e-10,1e-12,1e-14,Number.EPSILON])for(const scale of [1,4])for(const angle of [0,.713]) {
+  const points=[{x:1,y:0},{x:1+gap,y:0}],c=Math.cos(angle),s=Math.sin(angle);
+  const dx=(points[1].x-1)*c*scale,dy=-(points[1].x-1)*s,d=Math.hypot(dx,dy);
+  const tx=-.2*dx/d-10*dy/d,ty=-.2*dy/d+10*dx/d;
+  const x=1+c*tx/scale-s*ty,y=s*tx/scale+c*ty;
+  const close=SiteGrid.fromSites(points),n=close.nearestFour(x,y,c,s,scale);
+  assert.equal(n.idx,0);
+  const expected=planes(points,x,y,angle,scale).minimum;
+  assert(expected>.19,'near-coincident relative-plane oracle must remain nonzero');
+  const actual=close.boundaryDistance(x,y,n.idx,n.f1,20,c,s,scale);
+  assert(Math.abs(actual-expected)<1e-13,`near-coincident relative-plane minimum: ${gap}, ${angle}, ${scale}, ${actual}, ${expected}`);
+  assert(Math.abs(close.bisectorDistance(x,y,0,1,c,s,scale)-expected)<1e-13);
+}
+const representedGap=(1+1e-14)-1;
+assert.equal(new SiteGrid([{x:1,y:0},{x:1+1e-14,y:0}],1).boundaryDistance(.8,10,0,Math.hypot(.2,10),20),
+  representedGap/2-(.8-1));
+
 // A full population implementation fails this site-read bound.
 let reads=0;
 const lattice=Array.from({length:4096},(_,i)=>({x:i%64,y:Math.floor(i/64)}));

@@ -207,6 +207,20 @@ class _SiteGrid(object):
                         result.append((index, d))
         return sorted(result, key=lambda item: item[0])
 
+    def bisector_distance(self, x, y, owner, index, cos_a=1.0, sin_a=0.0, scale=1.0):
+        dx = self.sites[index][0] - self.sites[owner][0]
+        dy = self.sites[index][1] - self.sites[owner][1]
+        qx = x - self.sites[owner][0]; qy = y - self.sites[owner][1]
+        if scale > 1.0001:
+            sx = (dx * cos_a + dy * sin_a) * scale
+            dy = -dx * sin_a + dy * cos_a; dx = sx
+            tx = (qx * cos_a + qy * sin_a) * scale
+            qy = -qx * sin_a + qy * cos_a; qx = tx
+        separation = math.hypot(dx, dy)
+        if separation == 0.0:
+            return float('inf')  # Coincident IDs retain field weights, but define no plane.
+        return max(0.0, separation / 2.0 - qx * (dx / separation) - qy * (dy / separation))
+
     def boundary_distance(self, x, y, owner, nearest, bound, cos_a=1.0, sin_a=0.0, scale=1.0):
         return self.boundary_neighborhood(x, y, owner, nearest, bound, cos_a, sin_a, scale)[0]
 
@@ -216,12 +230,7 @@ class _SiteGrid(object):
         for index, distance in candidates:
             if index == owner:
                 continue
-            dx = self.sites[owner][0] - self.sites[index][0]
-            dy = self.sites[owner][1] - self.sites[index][1]
-            separation = math.sqrt(dx * dx + dy * dy) if scale <= 1.0001 else math.sqrt(((dx * cos_a + dy * sin_a) * scale) ** 2 + (-dx * sin_a + dy * cos_a) ** 2)
-            if separation == 0.0:
-                continue  # Coincident IDs have no separating plane; keep their field weights.
-            plane = max(0.0, (distance - nearest) * (distance + nearest) / (2.0 * separation))
+            plane = self.bisector_distance(x, y, owner, index, cos_a, sin_a, scale)
             bound = min(bound, plane)
         return bound, candidates
 
@@ -1088,21 +1097,16 @@ class VoronoiReliefNoise(object):
         # Competitor ranks seed a bound, never the final bisector support.
         db_cap = p['mesh_x'] + p['mesh_y']
         junction_grid = _SiteGrid.from_sites(sites)
-        def site_dist(a, b):
-            dx = sites[a][0] - sites[b][0]; dy = sites[a][1] - sites[b][1]
-            return math.sqrt(dx * dx + dy * dy) if aniso_scale <= 1.0001 else math.sqrt(((dx * cosA + dy * sinA) * aniso_scale) ** 2 + (-dx * sinA + dy * cosA) ** 2)
-        def boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4):
+        def boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4, x, y):
             bound = db_cap
             for distance, index in [(f2, i2), (f3, i3), (f4, i4)]:
-                if index < 0 or distance == float('inf'):
-                    continue
-                separation = site_dist(owner, index)
-                if separation > 0.0:
-                    bound = min(bound, max(0.0, (distance - f1) * (distance + f1) / (2.0 * separation)))
-            return bound
+                if index >= 0 and distance != float('inf'):
+                    bound = min(bound, junction_grid.bisector_distance(x, y, owner, index, cosA, sinA, aniso_scale))
+            roundoff = 64 * _SiteGrid.EPSILON * max(1.0, abs(x), abs(y), f1, db_cap) * aniso_scale
+            return min(db_cap, bound + roundoff)
         def boundary_dist(f1, f2, f3, f4, owner, i2, i3, i4, x, y):
             return junction_grid.boundary_distance(x, y, owner, f1,
-                boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4), cosA, sinA, aniso_scale)
+                boundary_seed(f1, f2, f3, f4, owner, i2, i3, i4, x, y), cosA, sinA, aniso_scale)
         # Pass 1: accumulate mean F1 per site to derive per-cell radius (in the warped
         # metric — the same one Pass 2 normalizes with).
         # v18: per-cell INRADIUS = max distance-to-shared-boundary observed in the cell —
@@ -1211,7 +1215,7 @@ class VoronoiReliefNoise(object):
                 # floor — no neutral gaps. q = d_b/w: 0 at the boundary, 1 at the floor edge.
                 radius = 2.08 * max(f1, 1e-9)
                 db, candidates = junction_grid.boundary_neighborhood(qx, qy, idx, f1,
-                    boundary_seed(f1, f2, f3, f4, idx, idx2, idx3, idx4), cosA, sinA, aniso_scale, radius)
+                    boundary_seed(f1, f2, f3, f4, idx, idx2, idx3, idx4, qx, qy), cosA, sinA, aniso_scale, radius)
                 jn = 1.0 - min(1.0, (f3 - f1) / max(1e-9, f3 + f1)) if f3 != float('inf') else 0.0
                 jn_s = self._smoothstep(0.65, 0.98, jn)
                 static_mul_blended, slope_blended, inr, seam, edge_shared, local_side = self._junction_fields(

@@ -71,7 +71,7 @@ When these files or sections are changed, remember to consider these:
 
 | Trigger | Consequence | Guard |
 |---|---|---|
-| Unequal cell or edge multipliers retain pair-dependent limits at a three/four-way junction | Nonzero lift, crowns or domed floors step when ownership changes | Compact all-site support and a continuous wall-noise target remove fixed-rank membership; production triple/four-cell, outer membership, coincident-site and sibling-field negative controls cover the limits |
+| Unequal cell or edge multipliers retain pair-dependent limits at a three/four-way junction | Nonzero lift, crowns or domed floors step when ownership changes | Complete compact site-supported fields remove fixed-rank membership; production triple/four-cell, outer membership, coincident-site and sibling-field negative controls cover the limits |
 | `transitionSoftness` allowed outside `[0,1]` | `Math.pow` with a non-positive exponent can produce `Infinity`, which the non-finite guard flattens to 0, punching dead bands into the mesh | Explicit clamp before computing `transitionExponent` in `sampleGrid` |
 | Nominal crest band exceeds a local inradius or wall-width cap | A ridge narrows or collapses despite a positive nominal width estimate | `sampleGridResult` reports observed narrowing/collapse; the SBP warning discloses it without claiming a global physical minimum |
 | High `voidStrength` + high `anisotropy`/`attractorNoise` together (pre-iteration-7 relief-pockets tuning) | Disconnected dark plateaus and torn wall network in rendered mesh | Continuous void gate via smoothstep, F1 read through anisotropic rotation consistently, radius field over discrete per-site lookup (`b6e47c7`, `b281ef6`) |
