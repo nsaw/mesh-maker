@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-near-tie-mutants-') as tempor
     shutil.copy2(root / 'cli/relief-near-ties.spec.ts', destination / 'cli/relief-near-ties.spec.ts')
     (destination / 'scripts').mkdir()
     shutil.copy2(root / 'scripts/test-relief-near-ties.py', destination / 'scripts/test-relief-near-ties.py')
+    shutil.copy2(root / 'scripts/test-native-distance-consumers.py', destination / 'scripts/test-native-distance-consumers.py')
     shutil.copytree(root / 'grasshopper/components', destination / 'grasshopper/components')
     for name in ['package.json', 'tsconfig.json']:
         shutil.copy2(root / name, destination / name)
@@ -43,14 +44,26 @@ with tempfile.TemporaryDirectory(prefix='meshcraft-near-tie-mutants-') as tempor
         target = 'if math.isinf(best%d):' % slot
         assert legacy_cleanup.count(target) == 1
         legacy_cleanup = legacy_cleanup.replace(target, 'if best%d >= 1.0e30:' % slot)
-    radius_target = 'd3 = math.sqrt(best3) if not math.isinf(best3) else 1.0e15'
+    radius_target = 'd3 = math.sqrt(best3)'
+    assert native_source.count('jn = 0.0 if math.isinf(d3) else') == 1
     assert native_source.count(radius_target) == 1
     for name, changed, expected in [
             ('native-unfilled-slots', legacy_slots, 'unfilled slot must remain infinite'),
             ('native-finite-cleanup', legacy_cleanup, 'native consuming loop'),
-            ('native-third-radius', native_source.replace(radius_target, 'd3 = math.sqrt(best3) if best3 < 1.0e30 else 1.0e15'), 'third radius consumption')]:
+            ('native-third-radius', native_source.replace(radius_target, 'd3 = math.sqrt(best3) if best3 < 1.0e30 else 1.0e15'), 'third radius consumption'),
+            ('native-absent-junction', native_source.replace('jn = 0.0 if math.isinf(d3) else', 'jn = 1.0 if math.isinf(d3) else'), 'absent third has no junction')]:
         native.write_text(changed)
         result = subprocess.run([str(root / 'node_modules/.bin/tsx'), 'cli/relief-near-ties.spec.ts'],
                                 cwd=destination, capture_output=True, text=True, timeout=30)
         assert result.returncode != 0 and expected in result.stderr, (name, result.stdout, result.stderr)
         print(name + ': rejected by full native consumer regression')
+    for name, target, replacement, expected in [
+            ('native-lloyd-limit', 'best = lookup.nearest(x, y)', 'best = lookup.nearest(x, y, 1.0e30)', 'actual native Lloyd assignment'),
+            ('native-inradius-unfilled', "best = float('inf')", 'best = 1.0e30', 'native inradius consumer'),
+            ('native-inradius-cutoff', 'if not math.isinf(best):', 'if best < 1.0e30:', 'native inradius consumer')]:
+        assert native_source.count(target) == 1, name
+        native.write_text(native_source.replace(target, replacement))
+        result = subprocess.run(['python3', 'scripts/test-native-distance-consumers.py'],
+                                cwd=destination, capture_output=True, text=True, timeout=30)
+        assert result.returncode != 0 and expected in result.stderr, (name, result.stdout, result.stderr)
+        print(name + ': rejected by actual native caller/consumer regression')
