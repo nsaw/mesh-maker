@@ -78,6 +78,12 @@ export function setSheetSnap(value: Snap): void {
   layoutSheet();
 }
 
+export function revealSceneForFit(fit: () => void): void {
+  if (!mobile() || snap !== 'full') { fit(); return; }
+  setSheetSnap('peek');
+  requestAnimationFrame(() => { resizeCanvas(); fit(); });
+}
+
 function layoutSheet(height = snapHeight(snap)): void {
   syncMobilePanes();
   const viewport = window.visualViewport;
@@ -101,15 +107,20 @@ export function setupMobileLayout(): void {
     overflowOpen = false;
     toolbar.classList.remove('overflow-open');
     overflow.setAttribute('aria-expanded', 'false');
+    if (mobile() && toolbar.contains(document.activeElement)) overflow.focus({ preventScroll: true });
   };
   overflow.addEventListener('click', () => {
     overflowOpen = !overflowOpen;
     toolbar.classList.toggle('overflow-open', overflowOpen);
     overflow.setAttribute('aria-expanded', String(overflowOpen));
+    if (overflowOpen) toolbar.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
   });
   toolbar.addEventListener('click', event => { if ((event.target as HTMLElement).closest('button')) closeOverflow(); });
   document.addEventListener('pointerdown', event => {
     if (!toolbar.contains(event.target as Node) && !overflow.contains(event.target as Node)) closeOverflow();
+  });
+  document.addEventListener('focusin', event => {
+    if (overflowOpen && !toolbar.contains(event.target as Node) && !overflow.contains(event.target as Node)) closeOverflow();
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && overflowOpen) { closeOverflow(); overflow.focus(); } });
   document.querySelectorAll<HTMLButtonElement>('[role="tab"][data-pane]').forEach(tab => {
