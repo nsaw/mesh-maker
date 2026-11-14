@@ -315,10 +315,26 @@ function buildNoiseParametersSection(): HTMLElement {
     return buildSection('Noise Parameters', children, false, 'noise-only');
   }
 
+  if (STATE.noiseType === 'voronoi' || STATE.noiseType === 'worley') {
+    children.push(
+      slider('cellJitter', 'Cell Jitter', 0, 1, 0.01),
+      enumSelect('cellMetric', 'Cell Distance', [['euclidean', 'Euclidean'], ['manhattan', 'Manhattan'], ['chebyshev', 'Chebyshev']]),
+    );
+  }
+  const invertRow = createElement('div', 'check-row');
+  const invert = createElement('input');
+  invert.type = 'checkbox'; invert.id = 'sl_invert';
+  invert.dataset.key = 'invert'; invert.dataset.default = String(Number(DEFAULTS.invert));
+  invert.checked = STATE.invert;
+  const invertLabel = createElement('label', undefined, 'Invert');
+  invertLabel.htmlFor = invert.id;
+  invertRow.append(invert, invertLabel);
+
   children.push(
     slider('frequency', 'Frequency (wave scale)', 0.01, 0.5, 0.005),
     slider('amplitude', 'Cut Depth (inches)', 0, Math.min(MAX_CUT_DEPTH_IN, STATE.baseThickness), 0.05),
     slider('offset', 'Vertical Offset', -2, 2, 0.05),
+    invertRow,
     seedRow,
   );
 
@@ -808,6 +824,18 @@ function wireControls(): void {
       syncRange(sl, Number(def));
       sl.dispatchEvent(new Event('input', { bubbles: true }));
     });
+  });
+
+  const invert = document.getElementById('sl_invert') as HTMLInputElement | null;
+  invert?.addEventListener('change', () => {
+    STATE.invert = invert.checked;
+    STATE.activePreset = null;
+    STATE.activeProfile = null;
+    const preset = document.getElementById('selPreset') as HTMLSelectElement | null;
+    if (preset) preset.value = '';
+    document.querySelector('.preset-pill.active[data-profile]')?.classList.remove('active');
+    refreshControlResets();
+    debouncedGenerate('invert', 'full');
   });
 
   const domed = document.getElementById('sl_reliefInvertProfile') as HTMLInputElement | null;
