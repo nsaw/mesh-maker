@@ -7,7 +7,7 @@ export function isFiniteNumeric(value: unknown): value is number {
 export interface NumericDomain { quantum: number; rounding: 'floor' | 'nearest' }
 
 const COUNT_DOMAINS: Readonly<Record<string, NumericDomain>> = Object.fromEntries([
-  'resolution', 'octaves', 'smoothIter', 'dmSmoothing', 'reliefRelaxIterations',
+  'resolution', 'octaves', 'reliefRelaxIterations',
   'reliefRadialFociCount', 'reliefInvertProfile', 'drapeFrames', 'drapeAttractStart',
   'drapeAttractFull', 'drapeFaceStart', 'drapeFaceFull', 'drapeWindStart', 'drapeWindFull',
   'drapeSubsteps', 'drapeIterations', 'drapeSubdivisions',
