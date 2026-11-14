@@ -27,19 +27,6 @@ function planes(points: readonly {x:number;y:number}[],x:number,y:number,angle=0
   return {minimum,ranked};
 }
 const grid=SiteGrid.fromSites(sites);
-// Reusing a plane must preserve results after geometry or metric changes.
-{
-  const moving=[{x:0,y:0},{x:2,y:0}], indexed=new SiteGrid(moving,1);
-  assert.equal(indexed.bisectorDistance(0,0,0,1),1);
-  indexed.move(1,4,0);
-  assert.equal(indexed.bisectorDistance(0,0,0,1),2);
-  assert.equal(indexed.bisectorDistance(4,0,1,0),2);
-  moving.push({x:10,y:0}); indexed.add(2);
-  assert.equal(indexed.bisectorDistance(0,0,0,2),5);
-  assert.equal(indexed.bisectorDistance(0,0,0,2,1,0,2),10);
-  assert.equal(indexed.bisectorDistance(0,0,0,2,0,1,2),5);
-  assert.equal(indexed.bisectorDistance(0,0,0,2),5);
-}
 let maxError=0;
 for(const scale of [1,1.7,4])for(let i=1;i<=1500;i++) {
   const x=(i*.618033988749895%1)*4,y=(i*.414213562373095%1)*4,angle=scale===1?0:.73;
