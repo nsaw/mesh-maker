@@ -27,20 +27,21 @@ implementation. A control restoring the old XOR must fail the signed-window test
 - [x] Complete worker snapshot and browser control checks.
 - [x] Freeze runtime source with normal hooks and record source/receipt boundaries.
 
-Final numerical parent integration, URL payload 22, native and release acceptance
-remain root-owned and pending.
+The cleanup now descends from the reviewed kernel and physical-measurement prefix
+and its separate migration-fixture packet. The current URL payload is 24. Native
+and release acceptance have separate receipts; the bounded tests here do not close them.
 
 Evidence commands and finite boundaries:
 
 - `npm run test:generator-migration` passes the retained scalar production fixtures and Python parity. `cli/cellular-hash.spec.ts` reports a minimum of 10000 distinct offsets across its declared signed/translated windows; the acceptance bound remains 9990.
 - `npm run test:cellular-hash-mutant` first passes the corrected implementation, then rejects the restored XOR at 8362 offsets in the seed-0 signed window. The temporary control never edits the working tree.
 - `npm run test:gh-parity` verifies canonical/embedded script and preset parity. The cellular test also executes the canonical Python sites against the independent BigInt oracle, including signed high coordinate words.
-- `git diff --exit-code fc6b105 -- src/noise/prng.ts src/noise/voronoi-relief.ts grasshopper/components/voronoi_relief_native.py` passes. An AST comparison against the same checkpoint finds the entire Python `VoronoiReliefNoise` class unchanged. The hash correction therefore does not recapture relief migration fixtures.
+- `git diff --exit-code fc6b105 8fc3c0c -- src/noise/prng.ts src/noise/voronoi-relief.ts grasshopper/components/voronoi_relief_native.py` passes for the historical cellular correction. The corresponding AST comparison found its entire Python `VoronoiReliefNoise` class unchanged. The later physical-measurement prerequisite intentionally changes that sampler; the cellular hash correction does not.
 
 The old symmetric XOR is a production negative control, not a change to the
 legacy relief hash. Historical migration metadata and its compressed fixture
-bytes remain untouched. Source URL version 21 is still preparation; root must
-join the newer numerical parent and set the final version to 22.
+bytes remain untouched. Versions 21 and 22 identify earlier preparation states;
+the integrated cleanup uses version 24 and resets those older links.
 
 `node_modules/.bin/tsx /tmp/meshcraft-recapture-cellular-worker.mts /Users/sawyer/Code/mesh-maker-generator-cleanup slice7-folded-shapes-cellular-ordered-coordinates-v3`
 recaptured the four plain-cellular worker expectations from normal-hook source
