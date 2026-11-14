@@ -10,7 +10,8 @@ Start: 318526e. Rollback uses a reviewed revert, preserving other work.
 - [x] Integrate reviewed Slice 6 checkpoint e2d9594 and its pane/camera rules.
 - [x] Integrate relative-plane relief and frozen original regression layouts from 109e268.
 - [x] Use controller failSync/acceptSync as the single synchronous/worker export authority.
-- [x] Advance share-link payload to 21 for changed generation semantics.
+- [x] Advance preparation share-link payload to 21 for changed generation semantics.
+- [ ] Set final payload 22 after the pending near-tie parent.
 - [ ] Integrate the pending near-tie precision checkpoint.
 - [ ] Finish bounded migration, GH and UI gates, then freeze with normal hooks.
 - [ ] Complete final source gates, native acceptance, independent review and publication.
@@ -44,3 +45,7 @@ Simplex `describeKernel()` returns copied, deeply frozen permutation and gradien
 data. Its implementation tag is `meshcraft-simplex2-fisher-yates-mulberry32-v1`.
 Downstream query identities must include the changed kernel identity. This metadata
 API does not change sampling. Final native and browser acceptance remain pending.
+
+The relative-plane extraction refresh uses source checkpoint 4ed26f4. Its capture
+verifies scalar hashes unchanged before replacing relief hashes. The source identity
+is recorded separately from the future URL payload 22, kernel tag and query version.
