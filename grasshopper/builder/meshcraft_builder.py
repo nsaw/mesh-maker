@@ -558,14 +558,18 @@ class VoronoiReliefNoise(object):
     DENSITY_NOISE_GAIN = 1.6
     FOCAL_EXPAND_GAIN = 1.7
     FOCAL_EXPAND_CAP = 2.2
-    def _representative_subset(self, sites, limit):
-        if len(sites) <= limit:
-            return sites
-        indices = list(range(len(sites)))
-        for i in range(limit):
-            chosen = i + int(self._rand() * (len(indices) - i))
-            indices[i], indices[chosen] = indices[chosen], indices[i]
-        return [sites[i] for i in sorted(indices[:limit])]
+    def _representative_indices(self, length, limit, retained=()):
+        # One population, required focal nuclei, original order for Cartesian-prefix pinning.
+        indices = list(range(length))
+        if length <= limit:
+            return indices
+        required = set(retained)
+        available = [i for i in indices if i not in required]
+        count = limit - len(required)
+        for i in range(count):
+            chosen = i + int(self._rand() * (len(available) - i))
+            available[i], available[chosen] = available[chosen], available[i]
+        return sorted(list(retained) + available[:count])
     def _gen_sites(self, p, density_gen, exclusion_foci, exclusion_r, suppress_gen):
         # v16: sites live on the unwarped jittered grid and are NEVER displaced — cell flow
         # comes entirely from warping the query points (see _make_warp). Density is modulated
@@ -662,7 +666,7 @@ class VoronoiReliefNoise(object):
                 if excluded:
                     continue
             sites.append([rx, ry, 0.0])
-        return self._representative_subset(sites, self.SITE_COUNT_MAX)
+        return sites
     def _make_warp(self, p, seed, warp_distortion):
         # Flow warp W (global distortion/warpFreq sliders). Returns None when inactive.
         # Sites are NEVER passed through W — only query points are. (v16.2: the starburst
@@ -681,6 +685,36 @@ class VoronoiReliefNoise(object):
             qy = y + flow_gen.noise(x * flow_freq + 31.7, y * flow_freq + 17.3) * flow_amp
             return qx, qy
         return warp
+    def _check_site_work(self, foci_count, zone_r, cell_size, radial_strength, radial_grow, mesh_x, mesh_y):
+        # Shared candidate-loop budget, before ceil/int sizing or either allocation path.
+        def refuse():
+            raise ValueError('Relief site enumeration exceeds supported work budget')
+        values = [zone_r, cell_size, mesh_x, mesh_y]
+        if any(v != v or abs(v) == float('inf') for v in values) or mesh_x <= 0.0 or mesh_y <= 0.0 or cell_size <= 0.0:
+            refuse()
+        budget = 5000000.0
+        spacing = max(0.2, cell_size)
+        x_cells = mesh_x / spacing
+        y_cells = mesh_y / spacing
+        if any(v != v or abs(v) == float('inf') or v > budget for v in [x_cells, y_cells]):
+            refuse()
+        work = max(2, math.ceil(x_cells) + 1.0) * max(2, math.ceil(y_cells) + 1.0) * self.LOCAL_DENSITY_MAX
+        if work != work or work == float('inf') or work > budget:
+            refuse()
+        if foci_count > 0:
+            pitch = max(0.3, cell_size * self.POLAR_TANGENTIAL_PITCH_CELLS
+                        * (1.0 + 0.5 * max(0.0, min(2.0, 1.0 if radial_grow > 1.0 else radial_grow))))
+            ring_bound = zone_r / (pitch * 0.8)
+            if ring_bound != ring_bound or ring_bound == float('inf') or ring_bound > budget:
+                refuse()
+            rings = math.ceil(ring_bound) + 1.0
+            max_gap = pitch * (1.0 + radial_strength) * (1.0 + 0.1 * rings)
+            sector_bound = 2.0 * math.pi * (zone_r + max_gap * 0.5) / pitch
+            if sector_bound != sector_bound or sector_bound == float('inf') or sector_bound > budget:
+                refuse()
+            work += foci_count * (1.0 + rings * max(4, math.ceil(sector_bound)))
+        if work != work or work == float('inf') or work > budget:
+            refuse()
     def _gen_polar_sites(self, foci_phys, zone_r, cell_size, radial_strength, radial_grow, jitter_amt, mode, mesh_x, mesh_y, sites):
         # Starburst polar site lattices (v16.2). Around each focus: a nucleus site plus
         # jittered concentric rings whose RADIAL gap is (1 + radialStrength) x the
@@ -696,8 +730,9 @@ class VoronoiReliefNoise(object):
                       * (1.0 + 0.5 * max(0.0, min(2.0, pitch_grow))))
         elong = 1.0 + max(0.0, min(4.0, radial_strength))
         margin = max(0.2, cell_size)
+        nuclei = []
         for k in range(len(foci_phys)):
-            if len(sites) >= self.SITE_COUNT_MAX: break
+            nuclei.append(len(sites))
             cpx = foci_phys[k][0]; cpy = foci_phys[k][1]
             sites.append([
                 max(0.0, min(mesh_x, cpx + (self._rand() - 0.5) * 0.2 * pitch_t)),
@@ -707,7 +742,7 @@ class VoronoiReliefNoise(object):
             r = pitch_t * 0.75
             ring = 0
             sectors_locked = 0
-            while r < zone_r and len(sites) < self.SITE_COUNT_MAX:
+            while r < zone_r:
                 if mode == 'rings':
                     gap = pitch_t * 0.8
                     pitch = pitch_t * elong
@@ -725,7 +760,6 @@ class VoronoiReliefNoise(object):
                 drop_p = 0.1 if fan else 0.25
                 jit_scale = 0.35 if fan else 1.0
                 for si in range(sectors):
-                    if len(sites) >= self.SITE_COUNT_MAX: break
                     # v17 sector dropout — random spoke deletion breaks radial regularity.
                     if self._rand() < drop_p * jitter_amt: continue
                     th = (base_theta + spiral_off + ((si + 0.5) / float(sectors)) * 2.0 * math.pi
@@ -741,6 +775,7 @@ class VoronoiReliefNoise(object):
                         0.0])
                 r += gap
                 ring += 1
+        return nuclei
     def _nearest_three(self, sites, x, y, cosA, sinA, aniso_scale):
         # CONSTANT anisotropic metric (v16 removed per-pixel rotation — a constant frame
         # cannot tear ownership). F3 drives junction detection: at a three-way Voronoi
@@ -866,24 +901,21 @@ class VoronoiReliefNoise(object):
         # field at the site position — neighboring cells lean and inflate together.
         panel_field_gen = SimplexNoise(seed + 17 + 61)
         PANEL_FIELD_FREQ = 0.045
+        self._check_site_work(len(foci_phys), zone_r, p['cell_size'], radial_strength,
+                              radial_grow, p['mesh_x'], p['mesh_y'])
         sites = self._gen_sites(p, density_noise_gen,
                                 foci_phys if starburst_active else [],
                                 zone_r * self.POLAR_EXCLUSION_FRACTION if starburst_active else 0.0,
                                 suppress_gen)
-        cartesian_count = len(sites)
+        original_cartesian_count = len(sites)
+        nuclei = []
         if starburst_active:
-            # Polar sites must survive the global cap — generate into a scratch list,
-            # then trim the Cartesian TAIL to reserve capacity (Cartesian-first ordering
-            # is what pinned_from relies on).
-            polar = []
-            self._gen_polar_sites(foci_phys, zone_r, max(0.2, p['cell_size']), radial_strength,
-                                  radial_grow, radial_warp_amt, radial_mode,
-                                  p['mesh_x'], p['mesh_y'], polar)
-            budget = max(0, self.SITE_COUNT_MAX - len(polar))
-            if len(sites) > budget:
-                sites = self._representative_subset(sites, budget)
-            cartesian_count = len(sites)
-            sites.extend(polar)
+            nuclei = self._gen_polar_sites(foci_phys, zone_r, max(0.2, p['cell_size']), radial_strength,
+                                           radial_grow, radial_warp_amt, radial_mode,
+                                           p['mesh_x'], p['mesh_y'], sites)
+        selected = self._representative_indices(len(sites), self.SITE_COUNT_MAX, nuclei)
+        sites = [sites[i] for i in selected]
+        cartesian_count = sum(1 for i in selected if i < original_cartesian_count)
         if not sites:
             return [0.0] * (p['cols'] * p['rows'])
         # Lloyd relaxation passes — clamped 0..2. Polar sites are pinned (relaxation would
@@ -1414,8 +1446,7 @@ else:
             raw.append(n)
 
     z_values = raw
-# mesh_x and mesh_y pass through so Shape component can build the point grid
-"""
+# mesh_x and mesh_y pass through so Shape component can build the point grid"""
 
     SHAPE_SCRIPT = """# GHPython component script — MeshCraft | Shape
 # Runtime: IronPython 2.7 (Rhino 7)
@@ -1495,12 +1526,91 @@ rows = rows_i
 import math
 import Rhino.Geometry as rg
 
+def _transform(real, imag, inverse, cosine, sine):
+    n = len(real)
+    j = 0
+    for i in range(1, n):
+        bit = n // 2
+        while j & bit:
+            j ^= bit
+            bit //= 2
+        j ^= bit
+        if i < j:
+            real[i], real[j] = real[j], real[i]
+            imag[i], imag[j] = imag[j], imag[i]
+    length = 2
+    while length <= n:
+        half = length // 2
+        stride = n // length
+        for start in range(0, n, length):
+            for j in range(half):
+                k = j * stride
+                c = cosine[k]
+                s = sine[k] if inverse else -sine[k]
+                a = start + j
+                b = a + half
+                re = real[b] * c - imag[b] * s
+                im = real[b] * s + imag[b] * c
+                real[b], imag[b] = real[a] - re, imag[a] - im
+                real[a] += re
+                imag[a] += im
+        length *= 2
+    if inverse:
+        for i in range(n):
+            real[i] /= n
+            imag[i] /= n
+
+
+def _gaussian_fft_pass(values, rows, cols, weights, horizontal):
+    # Zero padding preserves linear convolution. A symmetric kernel has a real
+    # spectrum, so two independent lanes fit in one complex transform.
+    axis, lanes = (cols, rows) if horizontal else (rows, cols)
+    radius = len(weights) - 1
+    n = 1
+    while n < axis + radius:
+        n *= 2
+    cosine = [math.cos(2.0 * math.pi * k / n) for k in range(n // 2)]
+    sine = [math.sin(2.0 * math.pi * k / n) for k in range(n // 2)]
+    real, imag = [0.0] * n, [0.0] * n
+    real[0] = weights[0]
+    for k in range(1, radius + 1):
+        real[k] = real[n - k] = weights[k]
+    _transform(real, imag, False, cosine, sine)
+    spectrum = real[:]
+    prefix = [0.0] * len(weights)
+    for k in range(1, radius + 1):
+        prefix[k] = prefix[k - 1] + weights[k]
+    norm = []
+    for i in range(axis):
+        total = weights[0] + prefix[min(i, radius)] + prefix[min(axis - 1 - i, radius)]
+        if i <= radius: total -= weights[i] * 0.5
+        if axis - 1 - i <= radius: total -= weights[axis - 1 - i] * 0.5
+        norm.append(total)
+    out = [0.0] * len(values)
+    for lane in range(0, lanes, 2):
+        real, imag = [0.0] * n, [0.0] * n
+        for i in range(axis):
+            edge = 0.5 if i == 0 or i == axis - 1 else 1.0
+            real[i] = values[lane * cols + i if horizontal else i * cols + lane] * edge
+            if lane + 1 < lanes:
+                imag[i] = values[(lane + 1) * cols + i if horizontal else i * cols + lane + 1] * edge
+        _transform(real, imag, False, cosine, sine)
+        for i in range(n):
+            real[i] *= spectrum[i]
+            imag[i] *= spectrum[i]
+        _transform(real, imag, True, cosine, sine)
+        for i in range(axis):
+            out[lane * cols + i if horizontal else i * cols + lane] = real[i] / norm[i]
+            if lane + 1 < lanes:
+                out[(lane + 1) * cols + i if horizontal else i * cols + lane + 1] = imag[i] / norm[i]
+    return out
+
 if smooth_radius_in is None: smooth_radius_in = 0.0
 sigma = float(smooth_radius_in)
 cols_i = int(cols)
 rows_i = int(rows)
 pts = list(pts)
-if sigma > 0.0:
+if sigma > 0.0 and any(p.Z != pts[0].Z for p in pts):
     xs = [p.X for p in pts]
     ys = [p.Y for p in pts]
     zv = [p.Z for p in pts]
@@ -1510,6 +1620,9 @@ if sigma > 0.0:
         pitch = pitches[axis]
         radius = min(size - 1, int(math.ceil(3.0 * sigma / pitch)))
         weights = [math.exp(-0.5 * (i * pitch / sigma) ** 2) for i in range(radius + 1)]
+        if len(weights) > 32:
+            zv = _gaussian_fft_pass(zv, rows_i, cols_i, weights, axis == 0)
+            continue
         out = [0.0] * len(zv)
         for j in range(rows_i):
             for i in range(cols_i):
@@ -1527,8 +1640,7 @@ if sigma > 0.0:
                     total += w
                 out[j * cols_i + i] = weighted / total
         zv = out
-    pts = [rg.Point3d(xs[k], ys[k], zv[k]) for k in range(len(zv))]
-"""
+    pts = [rg.Point3d(xs[k], ys[k], zv[k]) for k in range(len(zv))]"""
 
     PRESETS_SCRIPT = """#! python 2
 # GHPython component script — MeshCraft | Presets

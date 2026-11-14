@@ -1,3 +1,5 @@
+import { gaussianFftPass } from './gaussian-fft';
+
 /** Shortest-diagonal quad split: returns true when z00-z11 diagonal has smaller
  *  Z-difference than z10-z01, meaning callers should split along z00-z11.
  *  z00=(j,i)  z10=(j,i+1)  z01=(j+1,i)  z11=(j+1,i+1) */
@@ -111,6 +113,8 @@ export function gaussianSmooth(
   verts: number[][], rows: number, cols: number, meshX: number, meshY: number, sigmaIn: number,
 ): number[][] {
   if (!(sigmaIn > 0) || !Number.isFinite(sigmaIn)) return verts;
+  // Preserve exact flatness before scalar min/max mapping can amplify roundoff.
+  if (verts.every(row => row.every(z => z === verts[0][0]))) return verts;
   const kernel = (pitch: number, size: number): number[] => {
     const radius = Math.min(size - 1, Math.ceil(3 * sigmaIn / pitch));
     return Array.from({ length: radius + 1 }, (_, i) => Math.exp(-0.5 * (i * pitch / sigmaIn) ** 2));
@@ -118,6 +122,7 @@ export function gaussianSmooth(
   const kx = kernel(meshX / (cols - 1), cols);
   const ky = kernel(meshY / (rows - 1), rows);
   const pass = (source: number[][], weights: number[], horizontal: boolean): number[][] => {
+    if (weights.length > 32) return gaussianFftPass(source, weights, horizontal);
     const out = Array.from({ length: rows }, () => new Array<number>(cols));
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       let sum = 0, total = 0;
