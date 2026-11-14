@@ -91,9 +91,15 @@ function clearanceEndpoint(value: number): number {
 
 /** A tenth-inch gap is shared by native ranges, reset clamping and input handlers. */
 function clearanceBounds(): { safeZMax: number; homeZMin: number } {
+  const safeZMax = Math.max(0.5, Math.min(6, clearanceEndpoint(SBP_STATE.homeZ - 0.1)));
+  const homeZMin = Math.min(6, Math.max(1, clearanceEndpoint(SBP_STATE.safeZ + 0.1)));
+  const slack = Number.EPSILON * 4 * Math.max(1, Math.abs(SBP_STATE.safeZ), Math.abs(SBP_STATE.homeZ));
+  const validPair = SBP_STATE.safeZ >= 0.5 && SBP_STATE.homeZ >= 1 && SBP_STATE.homeZ <= 6
+    && SBP_STATE.homeZ - SBP_STATE.safeZ >= 0.1 - slack;
+  // Derived endpoint cleanup must not displace an already legal exact model pair.
   return {
-    safeZMax: Math.max(0.5, Math.min(6, clearanceEndpoint(SBP_STATE.homeZ - 0.1))),
-    homeZMin: Math.min(6, Math.max(1, clearanceEndpoint(SBP_STATE.safeZ + 0.1))),
+    safeZMax: validPair ? Math.max(safeZMax, SBP_STATE.safeZ) : safeZMax,
+    homeZMin: validPair ? Math.min(homeZMin, SBP_STATE.homeZ) : homeZMin,
   };
 }
 
@@ -111,7 +117,8 @@ export function syncSbpSafeZ(): void {
   safeZSyncedStock = stockTopIn();
   const defaults = clearanceDefaults();
   SBP_STATE.safeZ = defaults.safeZ;
-  if (SBP_STATE.homeZ <= defaults.safeZ) SBP_STATE.homeZ = defaults.homeZ;
+  // Commit a legal pair before syncRange can clamp either displayed control.
+  if (SBP_STATE.homeZ < clearanceBounds().homeZMin) SBP_STATE.homeZ = defaults.homeZ;
 
   syncClearanceBounds();
 }

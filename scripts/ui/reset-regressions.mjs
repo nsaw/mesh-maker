@@ -23,7 +23,15 @@ async function copiedConfiguration(page) {
 }
 
 async function assertSerializedRange(page, key, fallback) {
-  const state = (await copiedConfiguration(page)).config[key] ?? fallback;
+  const config = (await copiedConfiguration(page)).config;
+  let state = config[key] ?? fallback;
+  // Drape's editable aliases own requests; meshX/Y/baseThickness describe the completed master.
+  if (config.mode === 'drape') {
+    const defaultValue = Number(await input(page, key).getAttribute('data-default'));
+    if (key === 'baseThickness') state = config.drapeStock ?? defaultValue;
+    if (key === 'meshX') state = config.drapeCarveWidth ?? defaultValue;
+    if (key === 'meshY') state = (config.drapeCarveWidth ?? defaultValue * 0.75) / 0.75;
+  }
   assert.equal(Number(await input(page, key).getAttribute('data-value')), state, `${key} controller equals actual serialized state`);
   const thumb = Number(await input(page, key).inputValue());
   assert(Math.abs(thumb - state) <= 32 * Number.EPSILON * Math.max(1, Math.abs(state)), `${key} native thumb stays within its floating-point serialization bound`);
@@ -663,4 +671,110 @@ export async function verifyExactClearances(page) {
   assert.match(sbp, /^J3,[-\d.]+,[-\d.]+,1\.125000$/m);
   assert.match(sbp, /^J3,0\.000000,0\.000000,2\.125000$/m);
   await coherent('sbpSafeZ', 1.125); await coherent('sbpHomeZ', 2.125);
+}
+
+/** Stock synchronization commits a legal model pair before either native range is updated. */
+export async function verifyStockClearanceCoherence(page) {
+  await page.locator('.format-btn[data-fmt="sbp"]').click();
+  const edit = async (key, value) => { await page.locator(`#val_${key}`).click(); await page.locator(`#val_${key} .val-edit`).fill(String(value)); await page.locator(`#val_${key} .val-edit`).press('Enter'); };
+  const coherent = async (safe, home) => {
+    for (const [key, expected] of [['sbpSafeZ', safe], ['sbpHomeZ', home]]) {
+      assert.equal(Number(await input(page, key).getAttribute('data-value')), expected, `${key} stock change retains coherent model`);
+      const native = Number(await input(page, key).inputValue());
+      assert(Math.abs(native - expected) <= 32 * Number.EPSILON * Math.max(1, Math.abs(expected)), `${key} native serialization bound`);
+      assert.equal(Number(await page.locator(`#val_${key}`).textContent()), expected);
+    }
+  };
+  await edit('resolution', 16); await edit('meshX', 1); await edit('meshY', 1);
+  await edit('sbpHomeZ', 1.45); await edit('baseThickness', 1.25);
+  await coherent(1.4, 1.9);
+  await page.locator('#btnResetCamera').click(); await coherent(1.4, 1.9);
+  await edit('sbpHomeZ', 2.125); await edit('baseThickness', 1.5); await coherent(1.6, 2.125);
+  await edit('baseThickness', 1.25); await coherent(1.4, 2.125);
+  await reset(page, 'sbpHomeZ').click(); await coherent(1.4, 1.9);
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args) { if (args[0]?.config) document.documentElement.dataset.testStockConfig = JSON.stringify(args[0].config); return post.apply(this, args); };
+  });
+  const exportCoherent = async (safe = 1.4, home = 1.9) => {
+    await page.locator('#btnRegenerate').click();
+    const pending = page.waitForEvent('download', { timeout: 60000 }); await page.locator('#btnExport').click();
+    const download = await pending; assert.equal(await download.failure(), null);
+    const chunks = []; for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString();
+    const config = JSON.parse(await page.evaluate(() => document.documentElement.dataset.testStockConfig));
+    assert.equal(config.materialZ, 1.25); assert.equal(config.safeZ, safe); assert.equal(config.homeZ, home);
+    const lines = text.split('\n');
+    assert(lines.some(line => line.startsWith('J3,') && Number(line.split(',')[3]) === Number(safe.toFixed(6))));
+    assert(lines.includes(`J3,0.000000,0.000000,${home.toFixed(6)}`));
+    await coherent(config.safeZ, config.homeZ);
+  };
+  await exportCoherent();
+  const exactHome = 3.029970299702997, exactSafe = exactHome - 0.1;
+  await edit('sbpHomeZ', exactHome); await input(page, 'sbpSafeZ').press('End');
+  await coherent(exactSafe, exactHome); await exportCoherent(exactSafe, exactHome);
+  await edit('baseThickness', 0.75); await edit('sbpHomeZ', 1.45);
+  const heights = Buffer.alloc(9 * 8); for (let n = 0; n < 9; n++) heights.writeDoubleLE(n === 4 ? 0.5 : 1.25, n * 8);
+  const header = Buffer.from(JSON.stringify({ format: 'meshcraft-relief', version: 1, units: 'in', cols: 3, rows: 3, width: 1, height: 1, stock: 1.25, backing: 0.5,
+    dtype: 'float64', rowOrder: 'top-down', heightOrigin: 'panel-back', triangulation: 'tr-bl', mask: false, sha256: { heights: createHash('sha256').update(heights).digest('hex') } }));
+  const start = Math.ceil((12 + header.length) / 8) * 8, buffer = Buffer.alloc(start + heights.length);
+  buffer.write('MCRELIEF'); buffer.writeUInt32LE(header.length, 8); header.copy(buffer, 12); heights.copy(buffer, start);
+  await page.locator('#depthMapInput').setInputFiles({ name: 'stock-gap.mcrelief', mimeType: 'application/octet-stream', buffer });
+  await page.waitForFunction(() => document.body.classList.contains('mode-depthmap') && document.getElementById('sl_meshX').disabled);
+  await coherent(1.4, 1.9); await exportCoherent();
+}
+
+/** Native range serialization must not conceal an exact one-ULP edit from touch Reset. */
+export async function verifyExactNearDefaultReset(page) {
+  const value = 0.5000000000000001;
+  await page.locator('#val_amplitude').click(); await page.locator('#val_amplitude .val-edit').fill(String(value)); await page.locator('#val_amplitude .val-edit').press('Enter');
+  assert.equal(await assertSerializedRange(page, 'amplitude', 0.5), value);
+  assert.equal(await reset(page, 'amplitude').isVisible(), true, 'one-ULP model difference offers touch Reset');
+  await reset(page, 'amplitude').tap();
+  assert.equal(await assertSerializedRange(page, 'amplitude', 0.5), 0.5);
+  assert.equal(await reset(page, 'amplitude').isVisible(), false);
+}
+
+/** Drape aliases retain exact requests while the completed master remains export-authoritative. */
+export async function verifyDrapeRequestDefaults(page) {
+  await page.locator('.mode-tab[data-mode="drape"]').click();
+  await page.waitForFunction(() => document.getElementById('drapeStatus').textContent.includes('Bare figure'), null, { timeout: 60000 });
+  for (const [key, value] of [['meshX', 12], ['meshY', 16], ['baseThickness', 0.75]]) {
+    assert.equal(await assertSerializedRange(page, key, value), value);
+    assert.equal(await reset(page, key).getAttribute('hidden'), '', `${key} canonical request default has no Reset`);
+  }
+  await page.locator('#btnResetCamera').click();
+  assert.equal(await reset(page, 'baseThickness').getAttribute('hidden'), '');
+  const edit = async (key, value) => { await page.locator(`#val_${key}`).click(); await page.locator(`#val_${key} .val-edit`).fill(String(value)); await page.locator(`#val_${key} .val-edit`).press('Enter'); };
+  await edit('baseThickness', 0.7500000000000001);
+  assert.equal(await assertSerializedRange(page, 'baseThickness', 0.75), 0.7500000000000001);
+  assert.equal(await reset(page, 'baseThickness').isVisible(), true);
+  await reset(page, 'baseThickness').tap();
+  assert.equal(await assertSerializedRange(page, 'baseThickness', 0.75), 0.75);
+  assert.equal(await reset(page, 'baseThickness').isVisible(), false);
+  // Hold publication of real computed digests to observe the pending request/master interval.
+  await page.evaluate(() => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    document.documentElement.dataset.holdTestMaster = '1';
+    crypto.subtle.digest = async (...args) => {
+      const result = await digest(...args);
+      if (document.documentElement.dataset.holdTestMaster === '1') await new Promise(resolve => document.addEventListener('release-test-master', resolve, { once: true }));
+      return result;
+    };
+  });
+  await edit('baseThickness', 1.2578125); await edit('meshX', 9.75);
+  assert.equal(await assertSerializedRange(page, 'baseThickness', 0.75), 1.2578125);
+  assert.equal(await assertSerializedRange(page, 'meshX', 12), 9.75);
+  assert.equal(await assertSerializedRange(page, 'meshY', 16), 13);
+  const blocked = page.waitForEvent('download', { timeout: 300 }).then(() => false, () => true);
+  await page.locator('#drapeDownloadBtn').click(); assert.equal(await blocked, true);
+  assert.match(await page.locator('#toast').textContent(), /remapped/);
+  await page.evaluate(() => { document.documentElement.dataset.holdTestMaster = '0'; document.dispatchEvent(new Event('release-test-master')); });
+  await page.waitForFunction(() => document.getElementById('dimsOverlay').textContent.startsWith('9.75" x 13"'));
+  for (const [key, value] of [['meshX', 9.75], ['meshY', 13], ['baseThickness', 1.2578125]]) assert.equal(await assertSerializedRange(page, key, value), value);
+  const pending = page.waitForEvent('download'); await page.locator('#drapeDownloadBtn').click();
+  const download = await pending; const chunks = []; for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  const data = Buffer.concat(chunks), header = JSON.parse(data.subarray(12, 12 + data.readUInt32LE(8)).toString());
+  for (const [key, expected] of [['width', 9.75], ['height', 13], ['stock', 1.2578125]]) assert(Math.abs(header[key] / 0.0254 - expected) < 1e-12, `${key} belongs to the completed exported master`);
+  await verifySmallMasterRanges(page);
 }

@@ -13,7 +13,7 @@
 import { applyBackgroundCutoff, normalizeGrid, sampleLumaGrid } from '../src/geometry';
 import { STATE, controlIsReadOnly, RELIEF_LOCKED_KEYS, CURRENT_PAYLOAD_VERSION, consumeOutdatedLinkReset, boardIsLinkBoard, deserializeConfig, rememberLinkBoard, restoreNoiseDims, saveNoiseDims, serializeConfig, stockTopIn } from '../src/state';
 import { generateNoiseMesh, generateDepthMapMesh } from '../src/mesh';
-import { updateEffectiveOffsetDisplay } from '../src/sbp-export';
+import { SBP_STATE, buildConfig, syncSbpSafeZ, updateEffectiveOffsetDisplay } from '../src/sbp-export';
 import { fitAspectToBed, loadDepthMap, syncDepthCaps } from '../src/ui';
 import { DEFAULTS } from '../src/state';
 import { encodeReliefMaster, parseReliefMaster, type ReliefMaster } from '../src/relief-master';
@@ -414,6 +414,37 @@ process.stdout.write('T19 source control ownership\n');
       }
     }
   } finally { Object.assign(STATE, saved); }
+}
+
+process.stdout.write('T20 stock changes normalize the clearance model before DOM synchronization\n');
+{
+  const saved = { ...STATE }, savedSbp = { ...SBP_STATE };
+  const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  try {
+    const master = await parseReliefMaster(await encodeReliefMaster({ format: 'meshcraft-relief', version: 1, units: 'in', cols: 2, rows: 2,
+      width: 1, height: 1, stock: 1.25, backing: 0.5, dtype: 'float64', rowOrder: 'top-down', heightOrigin: 'panel-back', triangulation: 'tr-bl', mask: false,
+    }, Float64Array.from([0.5, 1.25, 1.25, 1.25])));
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById: () => null } });
+    const sources: Array<{ mode: typeof STATE.mode; reliefMaster: ReliefMaster | null; drapeMaster: ReliefMaster | null }> = [
+      { mode: 'noise', reliefMaster: master, drapeMaster: master },
+      { mode: 'depthmap', reliefMaster: null, drapeMaster: null },
+      { mode: 'depthmap', reliefMaster: master, drapeMaster: null },
+      { mode: 'drape', reliefMaster: null, drapeMaster: master },
+    ];
+    for (const source of sources) {
+      Object.assign(STATE, DEFAULTS, source, { baseThickness: 1.25, meshX: 1, meshY: 1 });
+      Object.assign(SBP_STATE, { safeZ: 0.9, homeZ: 1.45 }); syncSbpSafeZ();
+      assert(SBP_STATE.safeZ === 1.4 && SBP_STATE.homeZ === 1.9, `${source.mode} stock path commits a valid model pair without native controls`);
+      const config = buildConfig(); assert(config.safeZ === SBP_STATE.safeZ && config.homeZ === SBP_STATE.homeZ, `${source.mode} config equals the committed clearance model`);
+      for (const raised of [1.55, 2.125]) {
+        SBP_STATE.homeZ = raised; syncSbpSafeZ();
+        assert(Number(SBP_STATE.homeZ) === raised, `${source.mode} preserves valid Home ${raised}, including below its reset target`);
+      }
+    }
+  } finally {
+    Object.assign(STATE, saved); Object.assign(SBP_STATE, savedSbp);
+    if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor); else Reflect.deleteProperty(globalThis, 'document');
+  }
 }
 
 process.stdout.write(failures ? `\n${failures} FAILURE(S)\n` : '\nALL OK\n');

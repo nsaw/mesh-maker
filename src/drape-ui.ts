@@ -118,12 +118,14 @@ export function drapeCarve(): DrapeCarve {
   return drapeCarveFor(STATE.drapeStock, STATE.drapeReliefDepth, STATE.drapeCarveWidth);
 }
 
-/** Point the size controls at the drape relief (its width, height and stock): the mesh preview reads them
- *  from the master, and the sliders must show the same numbers. */
+/** Publish completed master dimensions to preview/export state, and synchronize editable controls
+ *  from their independently owned exact carve requests. */
 function syncSizeControls(m: ReliefMaster): void {
   STATE.meshX = m.widthIn; STATE.meshY = m.heightIn; STATE.baseThickness = m.stockIn;
   STATE.depthMapAR = m.widthIn / m.heightIn; STATE.aspectLocked = true;
-  for (const [key, v] of [['meshX', m.widthIn], ['meshY', m.heightIn], ['baseThickness', m.stockIn]] as const) {
+  // These editable controls own carve requests; exported dimensions remain the master's above.
+  const carve = drapeCarve();
+  for (const [key, v] of [['meshX', carve.widthIn], ['meshY', carve.heightIn], ['baseThickness', carve.stockIn]] as const) {
     const sl = document.querySelector<HTMLInputElement>(`input[data-key="${key}"]`);
     if (sl) syncRange(sl, v);
   }

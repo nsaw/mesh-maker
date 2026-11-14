@@ -65,7 +65,7 @@ the actual source in their presentation bounds, remain disabled and expose no re
 Do not add per-mode precision exceptions. SBP reset targets come from initial settings,
 stock-derived clearances or the selected material profile, never from the current edited values.
 Safe/Home Z ranges share continuous gap bounds with their input handlers. Only derived endpoints within IEEE slack of a short decimal lose arithmetic noise; entered values keep their digits. A constrained reset takes the nearest
-legal value within that range and preserves the other clearance. Dimension labels must wrap their
+legal value within that range and preserves the other clearance. Stock changes validate the model Home against the same gap before synchronizing either range; use the stock-derived Home target only when needed. Reset visibility compares exact canonical model values, not an epsilon. Drape dimension/stock aliases show exact carve request fields while completed master dimensions remain export-authoritative. Dimension labels must wrap their
 value/reset targets within the sidebar; test pointer hits before actions that might auto-scroll.
 
 `typecheck` and `typecheck:cli` are separate configs covering different surfaces. Running one
