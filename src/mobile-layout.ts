@@ -6,8 +6,8 @@ type Pane = 'shape' | 'generator' | 'view' | 'export' | 'sponsors';
 type Snap = 'peek' | 'half' | 'full';
 const panes: Pane[] = ['shape', 'generator', 'view', 'export', 'sponsors'];
 const snaps: Snap[] = ['peek', 'half', 'full'];
-const views = new Map<Pane, { scroll: number; focus: string | null }>();
 let active: Pane = 'shape';
+let previousControls: Exclude<Pane, 'sponsors'> = 'shape';
 let snap: Snap = 'peek';
 let installed = false;
 const mobile = (): boolean => matchMedia('(max-width: 900px)').matches;
@@ -16,6 +16,7 @@ const mobile = (): boolean => matchMedia('(max-width: 900px)').matches;
 export function syncMobilePanes(): void {
   if (!installed) return;
   const label = STATE.mode === 'noise' ? STATE.noiseType === 'voronoi-relief' ? 'Relief' : 'Noise' : STATE.mode === 'depthmap' ? 'Image' : 'Drape';
+  document.getElementById('controlsPane')!.dataset.activeTask = active === 'sponsors' ? previousControls : active;
   document.getElementById('tab-generator')!.textContent = label;
   document.getElementById('sidebar')!.dataset.summary = `${label} · ${Number(STATE.meshX.toFixed(3))} x ${Number(STATE.meshY.toFixed(3))} in`;
 
@@ -46,26 +47,27 @@ export function syncMobilePanes(): void {
 }
 
 export function selectMobilePane(pane: Pane, focus = false): void {
-  const sidebar = document.getElementById('sidebar')!;
-  const focused = document.activeElement;
-  views.set(active, { scroll: sidebar.scrollTop, focus: focused instanceof HTMLElement && sidebar.contains(focused) ? focused.id : null });
-  active = pane;
+  captureSidebarView();
   showSidebarPane(pane === 'sponsors' ? 'sponsors' : 'controls', false);
+  if (pane !== 'sponsors') previousControls = pane;
+  active = pane;
   syncMobilePanes();
-  const view = views.get(pane);
-  sidebar.scrollTop = view?.scroll ?? 0;
-  if (focus && view?.focus) document.getElementById(view.focus)?.focus({ preventScroll: true });
+  restoreSidebarView(focus);
   if (mobile() && pane === 'export') setSheetSnap('full');
   else if (mobile() && snap === 'peek') setSheetSnap('half');
 }
 
 function availableHeight(): number {
-  return Math.max(0, (window.visualViewport?.height ?? innerHeight) - document.querySelector<HTMLElement>('.header')!.getBoundingClientRect().height);
+  return Math.max(0, (window.visualViewport?.height ?? innerHeight) - document.querySelector<HTMLElement>('.header')!.getBoundingClientRect().height - parseFloat(getComputedStyle(document.body).paddingTop || '0'));
+}
+
+function peekHeight(): number {
+  return 120 + parseFloat(getComputedStyle(document.getElementById('sidebar')!).paddingBottom || '0');
 }
 
 function snapHeight(value: Snap): number {
   const available = availableHeight();
-  return Math.min(available, value === 'peek' ? 120 : value === 'half' ? Math.max(120, available * 0.52) : available);
+  return Math.min(available, value === 'peek' ? peekHeight() : value === 'half' ? Math.max(peekHeight(), available * 0.52) : available);
 }
 
 export function setSheetSnap(value: Snap): void {
@@ -77,6 +79,7 @@ export function setSheetSnap(value: Snap): void {
 }
 
 function layoutSheet(height = snapHeight(snap)): void {
+  syncMobilePanes();
   const viewport = window.visualViewport;
   document.documentElement.style.setProperty('--app-height', `${viewport?.height ?? innerHeight}px`);
   document.documentElement.style.setProperty('--app-top', `${viewport?.offsetTop ?? 0}px`);
@@ -120,7 +123,9 @@ export function setupMobileLayout(): void {
       document.getElementById(`tab-${panes[next]}`)!.focus();
     });
   });
-  document.getElementById('btnSponsorsBack')!.addEventListener('click', () => { active = 'shape'; syncMobilePanes(); });
+  document.getElementById('btnSponsorsBack')!.addEventListener('click', () => {
+    if (mobile()) selectMobilePane(previousControls, true);
+  });
   document.querySelectorAll('.mode-tab').forEach(tab => tab.addEventListener('click', () => {
     if (active === 'sponsors') active = 'generator';
     syncMobilePanes();
@@ -136,7 +141,7 @@ export function setupMobileLayout(): void {
     if (!drag || event.pointerId !== drag.id) return;
     const delta = drag.startY - event.clientY;
     drag.moved ||= Math.abs(delta) > 5;
-    if (drag.moved) layoutSheet(Math.max(Math.min(120, availableHeight()), Math.min(availableHeight(), drag.startHeight + delta)));
+    if (drag.moved) layoutSheet(Math.max(Math.min(peekHeight(), availableHeight()), Math.min(availableHeight(), drag.startHeight + delta)));
   });
   const endDrag = (event: PointerEvent): void => {
     if (!drag || event.pointerId !== drag.id) return;
@@ -163,6 +168,19 @@ export function setupMobileLayout(): void {
   });
   const breakpoint = (): void => {
     const focus = captureSidebarView();
+    const focused = document.activeElement;
+    if (mobile()) {
+      if (!document.getElementById('sponsorsPane')!.hidden) active = 'sponsors';
+      else if (focused instanceof HTMLElement) {
+        const owner = focused.closest<HTMLElement>('[data-control-pane]')?.dataset.controlPane;
+        if (owner) active = owner as Pane;
+        else if (exportBar.contains(focused)) active = 'export';
+        if (owner || exportBar.contains(focused)) {
+          previousControls = active as Exclude<Pane, 'sponsors'>;
+          setSheetSnap(active === 'export' ? 'full' : 'half');
+        }
+      }
+    }
     if (mobile()) document.getElementById('mobileExportHost')!.append(exportBar);
     else exportHome.append(exportBar);
     closeOverflow();
@@ -175,7 +193,8 @@ export function setupMobileLayout(): void {
   window.visualViewport?.addEventListener('resize', () => layoutSheet());
   window.visualViewport?.addEventListener('scroll', () => layoutSheet());
   new ResizeObserver(() => resizeCanvas()).observe(document.getElementById('canvasWrap')!);
-  new ResizeObserver(() => resizeCanvas()).observe(sidebar);
+  new ResizeObserver(() => layoutSheet()).observe(sidebar);
+  new ResizeObserver(() => layoutSheet()).observe(document.querySelector('.main')!);
   setSheetSnap('peek');
   breakpoint();
 }

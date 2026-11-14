@@ -601,7 +601,9 @@ export function fitVisibleSource(): boolean {
   }
   const distance = fitDistance(points, frame, width, height, FOV * Math.PI / 180);
   if (distance === null) return false;
-  STATE.zoom = Math.max(0.01, Math.min(10, Math.max(STATE.meshX, STATE.meshY) * 1.2 * Math.max(1, height / width) / distance));
+  const zoom = Math.max(STATE.meshX, STATE.meshY) * 1.2 * Math.max(1, height / width) / distance;
+  if (zoom < 0.1) return false;
+  STATE.zoom = Math.min(10, zoom);
   STATE.panX = frame.x + frame.width / 2 - width / 2;
   STATE.panY = frame.y + frame.height / 2 - height / 2;
   setCameraFromState();

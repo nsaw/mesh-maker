@@ -640,7 +640,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 @media (max-width: 900px) {
-  body { position: fixed; top: var(--app-top, 0px); width: 100%; height: var(--app-height, 100dvh); overflow: hidden; }
+  body { position: fixed; top: var(--app-top, 0px); width: 100%; padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); height: var(--app-height, 100dvh); overflow: hidden; }
   .header { padding: 0 8px; height: 44px; gap: 4px; }
   .header-left { gap: 0; min-width: 0; flex: 1; }
   .brand, .version, .header-right > :not(.mobile-overflow), .sponsor-tab { display: none; }
@@ -661,7 +661,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   body[data-sheet-snap="peek"] .sidebar::before { content: attr(data-summary); display: block; height: 32px; padding: 8px 14px; color: var(--text2); font-size: 13px; }
   [data-control-pane][data-mobile-hidden="true"] { display: none !important; }
   .control-pane[data-control-pane="export"] { display: block; }
-  .viewport-toolbar { display: none; position: fixed; top: 44px; right: 0; width: min(390px, 100%); max-height: calc(var(--app-height, 100dvh) - 44px); overflow-y: auto; z-index: 40; padding: 8px; gap: 8px; border: 1px solid var(--bg4); }
+  .viewport-toolbar { display: none; position: fixed; top: calc(44px + env(safe-area-inset-top, 0px) + var(--app-top, 0px)); right: env(safe-area-inset-right, 0px); width: min(390px, 100%); max-height: calc(var(--app-height, 100dvh) - 44px - env(safe-area-inset-top, 0px)); overflow-y: auto; z-index: 40; padding: 8px; gap: 8px; border: 1px solid var(--bg4); }
   .viewport-toolbar.overflow-open { display: flex; }
   .viewport-actions { gap: 4px; }
   .viewport-actions .btn { flex: 1 0 45%; }
@@ -672,13 +672,16 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   .export-format { width: 100%; flex-wrap: wrap; }
   .format-btn { flex: 1; padding: 4px 6px; }
   #btnExport { width: 100%; }
-  .btn, .mode-tab, .view-btn, .format-btn, .preset-pill, .section-header, .select-input, .text-input, .num-input, .control-reset, .aspect-lock-btn, .sponsor-img-nav, .sponsor-cta, .editable-value, .val-edit { min-height: 44px; }
+  button, select, input:not([type="file"]), .btn, .mode-tab, .view-btn, .format-btn, .preset-pill, .section-header, .select-input, .text-input, .num-input, .control-reset, .aspect-lock-btn, .sponsor-img-nav, .sponsor-cta, .editable-value, .val-edit { min-height: 44px; }
   .btn, .control-reset, .aspect-lock-btn, .sponsor-img-nav, .editable-value { min-width: 44px; }
   .control-label .val { display: inline-flex; align-items: center; justify-content: flex-end; }
   .control-label { min-height: 44px; }
   .check-row { min-height: 44px; position: relative; gap: 8px; }
-  .check-row input[type="checkbox"] { width: 44px; height: 44px; flex: 0 0 44px; }
-  .check-row label { display: flex; align-items: center; min-height: 44px; flex: 1; }
+  .check-row input[type="checkbox"] { appearance: none; position: relative; width: 44px; height: 44px; flex: 0 0 44px; }
+  .check-row input[type="checkbox"]::before { content: ''; display: block; width: 24px; height: 24px; margin: 10px; border: 1px solid var(--text3); border-radius: 3px; background: var(--bg); }
+  .check-row input[type="checkbox"]:checked::before { background: var(--accent); border-color: var(--accent); }
+  .check-row input[type="checkbox"]:checked::after { content: ''; position: absolute; left: 18px; top: 13px; width: 7px; height: 13px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .check-row label { min-width: 44px; display: flex; align-items: center; min-height: 44px; flex: 1; }
   input[type="range"] { height: 44px; background: transparent; border-radius: 0; touch-action: pan-y; }
   input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: var(--bg4); border-radius: 2px; }
   input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; }
