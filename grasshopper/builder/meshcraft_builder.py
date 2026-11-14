@@ -67,7 +67,8 @@ try:
     a = "checkpoint: save path = " + _sp
 
     # ── Embedded component scripts ─────────────────────────────────────────
-    NOISE_SCRIPT = """# GHPython component script — MeshCraft | Noise
+    NOISE_SCRIPT = """
+# GHPython component script — MeshCraft | Noise
 # Runtime: IronPython 2.7 (Rhino 7)
 #
 # Inputs:  noise_type, seed, frequency, octaves, persistence, lacunarity,
@@ -169,11 +170,26 @@ mesh_y      = float(mesh_y)
 
 # ── Noise classes ─────────────────────────────────────────────────────────────
 
+class _Mulberry32(object):
+    def __init__(self, seed): self.state = int(seed) & 0xffffffff
+    def next(self):
+        self.state = (self.state + 0x6D2B79F5) & 0xffffffff
+        r = self.state
+        r = ((r ^ (r >> 15)) * (r | 1)) & 0xffffffff
+        r ^= (r + (((r ^ (r >> 7)) * (r | 61)) & 0xffffffff)) & 0xffffffff
+        return float((r ^ (r >> 14)) & 0xffffffff) / 4294967296.0
+
+
 class SimplexNoise(object):
     GRAD3 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],
              [1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]]
     def __init__(self, seed=0):
-        p = [int(self._sr(seed + i) * 256) for i in range(256)]
+        p = list(range(256))
+        rng = _Mulberry32(seed)
+        rand = rng.next
+        for i in range(255, 0, -1):
+            j = int(rand() * (i + 1))
+            p[i], p[j] = p[j], p[i]
         self.perm = [p[i & 255] for i in range(512)]
     def _sr(self, s):
         x = math.sin(s) * 10000.0; return x - math.floor(x)
@@ -272,13 +288,13 @@ class OpenSimplex2Noise(object):
         gi1 = self.perm[ii+i1+self.perm[jj+j1]] % 24
         gi2 = self.perm[ii+1+self.perm[jj+1]] % 24
         val = 0.0
-        a0 = 2.0/3.0-x0*x0-y0*y0
+        a0 = 0.5-x0*x0-y0*y0
         if a0 > 0: a0 *= a0; val += a0*a0*(self.grad2[gi0][0]*x0+self.grad2[gi0][1]*y0)
-        a1 = 2.0/3.0-x1*x1-y1*y1
+        a1 = 0.5-x1*x1-y1*y1
         if a1 > 0: a1 *= a1; val += a1*a1*(self.grad2[gi1][0]*x1+self.grad2[gi1][1]*y1)
-        a2 = 2.0/3.0-x2*x2-y2*y2
+        a2 = 0.5-x2*x2-y2*y2
         if a2 > 0: a2 *= a2; val += a2*a2*(self.grad2[gi2][0]*x2+self.grad2[gi2][1]*y2)
-        return val*18.0
+        return val*99.20453188556945
 
 
 class RidgedNoise(object):
@@ -432,7 +448,7 @@ class WaveletNoise(object):
                 self.tile[j*n+i] = val/total
     def noise(self, x, y):
         n = self.SIZE
-        tx = ((x % n)+n) % n; ty = ((y % n)+n) % n
+        tx = (((x * 8) % n)+n) % n; ty = (((y * 8) % n)+n) % n
         ix = int(math.floor(tx)) & (n-1); iy = int(math.floor(ty)) & (n-1)
         fx = tx-math.floor(tx); fy = ty-math.floor(ty)
         u = fx*fx*(3.0-2.0*fx); v = fy*fy*(3.0-2.0*fy)
@@ -1446,7 +1462,8 @@ else:
             raw.append(n)
 
     z_values = raw
-# mesh_x and mesh_y pass through so Shape component can build the point grid"""
+# mesh_x and mesh_y pass through so Shape component can build the point grid
+"""
 
     SHAPE_SCRIPT = """# GHPython component script — MeshCraft | Shape
 # Runtime: IronPython 2.7 (Rhino 7)

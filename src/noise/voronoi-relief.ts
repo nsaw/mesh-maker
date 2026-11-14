@@ -59,6 +59,7 @@ import type {
   ReliefSampleParams,
 } from '../types';
 import { SimplexNoiseGen } from './generators';
+import { mulberry32, cellHash01 } from './prng';
 import { SiteGrid } from './site-grid';
 import { MAX_CUT_DEPTH_IN } from '../sbp/types';
 
@@ -151,17 +152,6 @@ const STOCK_CAP_SPAN = 0.13;
 const SIZE_DEPTH_MIN = 0.8;
 const SIZE_DEPTH_MAX = 1.2;
 
-/** Deterministic per-seed PRNG (mulberry32) — better distribution than sin-hash for site jitter. */
-function mulberry32(seed: number): () => number {
-  let t = (seed | 0) >>> 0;
-  return (): number => {
-    t = (t + 0x6D2B79F5) >>> 0;
-    let r = t;
-    r = Math.imul(r ^ (r >>> 15), r | 1);
-    r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 interface Site {
   x: number;
@@ -207,14 +197,6 @@ function smootherstep(edge0: number, edge1: number, x: number): number {
   if (edge1 <= edge0) return x < edge0 ? 0 : 1;
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
-/** Deterministic per-cell hash in [0, 1) from the owning site index — drives which cells
- *  get pillowed floors and how strongly, stable across renders for the same seed. */
-function cellHash01(idx: number, seed: number): number {
-  let h = (Math.imul(idx + 1, 374761393) + Math.imul(seed | 0, 668265263)) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /** v21 per-EDGE hash. An edge is identified by its two site indices. ORDERED (a→b) gives

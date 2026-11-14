@@ -32,7 +32,8 @@
     "test:noise-browser": "node scripts/test-noise-browser.mjs",
     "test:export-authority": "node scripts/test-export-authority.mjs",
     "test:ui-values": "node scripts/ui/values.spec.mjs",
-    "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs"
+    "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs",
+    "test:generators": "tsx cli/generators.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
