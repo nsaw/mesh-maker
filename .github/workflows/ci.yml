@@ -45,6 +45,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:noise-browser
       - run: npm run test:export-authority
+      - run: npm run test:ui-values
+      - run: npm run test:ui-interruptions
 
   preset_export_list:
     name: Preset export matrix

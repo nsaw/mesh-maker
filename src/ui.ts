@@ -1,12 +1,15 @@
 import { noiseGeneration } from './noise/controller';
+import { numericDomain } from './numeric-domain';
+import { captureSidebarView, restoreSections, restoreSidebarView, wireSectionAccordion } from './sidebar-state';
+export { wireSectionAccordion } from './sidebar-state';
 import { MAX_CUT_DEPTH_IN, MAX_STOCK_THICKNESS_IN, MACHINE_TRAVEL_IN } from './sbp/types';
-import { STATE, DEFAULTS, RELIEF_LOCKED_KEYS, boardIsLinkBoard, reliefMasterActive, saveNoiseDims } from './state';
+import { STATE, DEFAULTS, controlIsReadOnly, boardIsLinkBoard, reliefMasterActive, saveNoiseDims } from './state';
 import { cancelDrape, downloadDrapeRelief, drapeCarve, drapeControls, drapeStatusText, FIGURE_EXTENSIONS, generateDrape, loadFigureFile, onDrapeCarveChanged, onDrapeClothChanged, onDrapePoseChanged, restoreSizeAfterDrape } from './drape-ui';
 import { DRAPE_CONTROLS, DRAPE_PRESETS, DRAPE_STOCK_RANGE, DRAPE_WIDTH_RANGE, DRAPE_WIDTH_STEP, drapeControlEffect, snapCarveWidth, MIN_DRAPE_BACKING_IN, type DrapeGroup } from './drape-controls';
 import { PANEL_ASPECT } from './drape-sim/pipeline';
 import { RELIEF_EXTENSION, parseReliefMaster } from './relief-master';
 import type { ReliefMaster } from './relief-master';
-import { attachValueEdit, formatSliderValue } from './slider-utils';
+import { attachControlReset, attachValueEdit, configureRange, readRangeValue, refreshControlResets, syncRange } from './slider-utils';
 import { CNC_PRESETS, PROFILES, presetState } from './noise/presets';
 import { generateMesh, debouncedGenerate, beginNoiseGesture, endNoiseGesture } from './mesh';
 import { buildSBPSection, wireSBPControls, syncSbpSafeZ, syncSbpSafeZIfStockMoved, updateEffectiveOffsetDisplay } from './sbp-export';
@@ -31,8 +34,9 @@ function formatPresetName(key: string): string {
 }
 
 export function buildSidebar(): void {
+  const restoreFocus = captureSidebarView();
   syncDepthCaps();
-  const sb = document.getElementById('sidebar')!;
+  const sb = document.getElementById('controlsPane') ?? document.getElementById('sidebar')!;
   const fragment = document.createDocumentFragment();
   const isRelief = STATE.noiseType === 'voronoi-relief';
   const sections: Node[] = [
@@ -61,6 +65,9 @@ export function buildSidebar(): void {
   syncSbpSafeZIfStockMoved();
   wireSBPControls();
   updateExportControls();
+  restoreSections(sb);
+  refreshControlResets();
+  restoreSidebarView(restoreFocus);
 }
 
 function createElement<K extends keyof HTMLElementTagNameMap>(
@@ -111,23 +118,15 @@ function buildSliderLabel(label: string, valueId: string, valueText: string, bad
 }
 
 function slider(key: string, label: string, min: number, max: number, step: number, badgeText = ''): HTMLDivElement {
-  const val = STATE[key as keyof typeof STATE] as number;
+  const value = STATE.mode === 'drape' && key === 'baseThickness' ? STATE.drapeStock : STATE[key as keyof typeof STATE] as number;
   const row = createElement('div', 'control-row');
-  const exactDepth = ['amplitude', 'dmHeightScale', 'baseThickness', 'drapeReliefDepth', 'smoothRadiusIn', 'dmSmoothRadiusIn'].includes(key);
-  const exactDimension = (key === 'meshX' || key === 'meshY') && (STATE.aspectLocked || !Number.isInteger(val));
-  const displayStep = exactDepth ? 0.0001 : step;
-  const valueText = typeof val === 'number' ? formatSliderValue(val, displayStep) : String(val);
-  const input = createElement('input') as HTMLInputElement;
-  input.type = 'range';
+  const controlLabel = buildSliderLabel(label, `val_${key}`, '', badgeText);
+  const input = createElement('input');
   input.id = `sl_${key}`;
-  input.min = String(min);
-  input.max = String(max);
-  input.step = exactDepth || exactDimension ? 'any' : String(step);
-  input.dataset.step = String(displayStep);
-  input.value = String(val);
   input.dataset.key = key;
-  input.dataset.default = String(DEFAULTS[key as keyof typeof DEFAULTS] ?? val);
-  row.append(buildSliderLabel(label, `val_${key}`, valueText, badgeText), input);
+  const defaultValue = STATE.mode === 'drape' && key === 'baseThickness' ? DEFAULTS.drapeStock : DEFAULTS[key as keyof typeof DEFAULTS] ?? value;
+  configureRange(input, controlLabel.querySelector<HTMLElement>('.val')!, { min, max, step, value, domain: numericDomain(key), defaultValue: Number(defaultValue), readOnly: controlIsReadOnly(key) });
+  row.append(controlLabel, input);
   return row;
 }
 
@@ -184,6 +183,7 @@ function buildPresetSection(): HTMLElement {
     .forEach((key) => {
       const button = createElement('button', `preset-pill${STATE.activeProfile === key ? ' active' : ''}`, key);
       button.dataset.profile = key;
+      button.id = `profile_${key}`;
       button.style.borderColor = 'var(--bg4)';
       button.style.fontSize = '9px';
       buttonRow.append(button);
@@ -201,10 +201,7 @@ function carveSlider(key: 'meshX' | 'meshY', value: number, reset: number): HTML
   const row = slider(key, `${key === 'meshX' ? 'X' : 'Y'} (inches)`, DRAPE_WIDTH_RANGE[0] * k, DRAPE_WIDTH_RANGE[1] * k, CARVE_STEP[key],
     key === 'meshX' ? 'Carve width' : 'Carve height');
   const input = row.querySelector<HTMLInputElement>('input')!;
-  input.value = String(value);
-  input.dataset.default = String(reset);
-  const val = row.querySelector<HTMLElement>(`#val_${key}`);
-  if (val) val.textContent = formatSliderValue(value, CARVE_STEP[key]);
+  syncRange(input, value, { defaultValue: reset });
   return row;
 }
 
@@ -236,7 +233,7 @@ function buildMeshDimensionsSection(): HTMLElement {
 
   return buildSection('Mesh Dimensions', [
     inlineRow,
-    slider('resolution', 'Grid Resolution', 16, 1024, 4),
+    slider('resolution', 'Grid Resolution', Math.min(16, Math.max(2, STATE.resolution)), 1024, 4),
     // Stock is limited independently of the machine Z travel.
     slider('baseThickness', 'Material Thickness (in)', 0.25, MAX_STOCK_THICKNESS_IN, 0.05),
     note,
@@ -294,8 +291,8 @@ function buildNoiseParametersSection(): HTMLElement {
   const seedInput = createElement('input', 'text-input') as HTMLInputElement;
   seedInput.type = 'text';
   seedInput.id = 'seedInput';
-  seedInput.placeholder = 'seed (blank=random)';
-  seedInput.value = STATE.seed ? String(STATE.seed) : '';
+  seedInput.placeholder = 'seed';
+  seedInput.value = String(STATE.seed);
   const seedButton = createElement('button', 'btn btn-sm', 'Dice');
   seedButton.id = 'btnRandSeed2';
   seedRow.append(seedInput, seedButton);
@@ -539,11 +536,13 @@ function buildDrapeSections(): HTMLElement[] {
   placeRow.style.gap = '6px';
   placeRow.style.margin = '6px 0';
   const up = createElement('select') as HTMLSelectElement;
+  up.id = 'figureUploadUp';
   up.setAttribute('aria-label', 'Up axis of an uploaded mesh');
   up.add(new Option('Z up', 'z')); up.add(new Option('Y up', 'y'));
   up.value = figurePlacement.up;
   up.addEventListener('change', () => { figurePlacement.up = up.value === 'y' ? 'y' : 'z'; });
   const turn = createElement('input') as HTMLInputElement;
+  turn.id = 'figureUploadTurn';
   turn.type = 'number'; turn.min = '-180'; turn.max = '180'; turn.step = '5';
   turn.value = String(figurePlacement.turnDeg);
   turn.title = 'Turn the uploaded mesh about its vertical axis so the face looks at you, degrees';
@@ -572,6 +571,7 @@ function buildDrapeSections(): HTMLElement[] {
   cancel.addEventListener('click', () => cancelDrape());
   btnRow.append(gen, cancel);
   const dl = createElement('button', 'btn btn-sm', 'DOWNLOAD .MCRELIEF') as HTMLButtonElement;
+  dl.id = 'drapeDownloadBtn';
   dl.style.width = '100%';
   dl.addEventListener('click', () => { void downloadDrapeRelief(); });
 
@@ -594,6 +594,7 @@ function buildDrapeSections(): HTMLElement[] {
     b.type = 'button';
     b.title = preset.about;
     b.dataset.drapePreset = id;
+    b.id = `drapePreset_${id}`;
     b.addEventListener('click', () => {
       // A preset sets the drape, not the carve or the figure's size: both stay as the user set them.
       const { drapeReliefDepth: _carve, drapeFigureScale: _size, ...settings } = preset.settings;
@@ -685,10 +686,9 @@ export function syncDepthCaps(): void {
     const max = key === activeKey ? Math.min(MAX_CUT_DEPTH_IN, STATE.baseThickness) : MAX_CUT_DEPTH_IN;
     if (key === activeKey) STATE[key] = Math.max(0, Math.min(max, STATE[key]));
     const input = document.querySelector<HTMLInputElement>(`input[data-key="${key}"]`);
-    if (input) { input.max = String(max); input.value = String(STATE[key]); }
-    const label = document.getElementById(`val_${key}`);
-    if (label) label.textContent = formatSliderValue(STATE[key], input ? Number(input.dataset.step ?? input.step) : 0.0001);
+    if (input) syncRange(input, STATE[key], { max });
   }
+  refreshControlResets();
 }
 
 /** Relief Depth can use all but MIN_DRAPE_BACKING_IN of the drape's material: cap its slider (and the
@@ -696,13 +696,9 @@ export function syncDepthCaps(): void {
 function syncDrapeDepthMax(): void {
   const max = Math.min(MAX_CUT_DEPTH_IN, Math.max(0.05, STATE.drapeStock - MIN_DRAPE_BACKING_IN));
   const sl = document.querySelector<HTMLInputElement>('input[data-key="drapeReliefDepth"]');
-  if (sl) sl.max = String(max);
-  if (STATE.drapeReliefDepth > max) {
-    STATE.drapeReliefDepth = max;
-    if (sl) sl.value = String(STATE.drapeReliefDepth);
-    const val = document.getElementById('val_drapeReliefDepth');
-    if (val) val.textContent = formatSliderValue(STATE.drapeReliefDepth, 0.0001);
-  }
+  STATE.drapeReliefDepth = Math.min(STATE.drapeReliefDepth, max);
+  if (sl) syncRange(sl, STATE.drapeReliefDepth, { max });
+  refreshControlResets();
 }
 
 function wireControls(): void {
@@ -720,7 +716,7 @@ function wireControls(): void {
       clearCompletion();
       if (drapeControlEffect(key)) return;
       if (STATE.mode === 'drape' && ['baseThickness', 'meshX', 'meshY'].includes(key)) return;
-      if (reliefMasterActive() && RELIEF_LOCKED_KEYS.has(key)) return;
+      if (controlIsReadOnly(key)) return;
       debouncedGenerate(key, 'full');
     };
     sl.addEventListener('pointerdown', () => { pointerDown = true; clearCompletion(); beginNoiseGesture(key); });
@@ -732,10 +728,9 @@ function wireControls(): void {
       if (!pointerDown) endNoiseGesture(key);
       // DRAPE owns its material thickness (drapeStock); baseThickness follows it there.
       if (STATE.mode === 'drape' && key === 'baseThickness') {
-        const v = Math.min(DRAPE_STOCK_RANGE[1], Math.max(DRAPE_STOCK_RANGE[0], parseFloat(sl.value)));
+        const v = Math.min(DRAPE_STOCK_RANGE[1], Math.max(DRAPE_STOCK_RANGE[0], readRangeValue(sl)));
         STATE.drapeStock = v; STATE.baseThickness = v;
-        const valEl = document.getElementById('val_baseThickness');
-        if (valEl) valEl.textContent = formatSliderValue(v, Number(sl.dataset.step ?? sl.step));
+        syncRange(sl, v);
         syncDrapeDepthMax();
         // Safe Z follows once the remapped master lands (drape-ui syncSizeControls); exports wait for it.
         onDrapeCarveChanged();
@@ -744,27 +739,24 @@ function wireControls(): void {
       // DRAPE: X and Y set the carve's width (the height is 4/3 of it); the figure scales with the carve.
       if (STATE.mode === 'drape' && (key === 'meshX' || key === 'meshY')) {
         // Snapped to the shared 3:4 grid (CARVE_STEP), so both sliders and labels show exact values.
-        const raw = parseFloat(sl.value), w = key === 'meshX' ? raw : raw * PANEL_ASPECT;
+        const raw = readRangeValue(sl), w = key === 'meshX' ? raw : raw * PANEL_ASPECT;
         STATE.drapeCarveWidth = snapCarveWidth(w);
         for (const [k, v] of [['meshX', STATE.drapeCarveWidth], ['meshY', STATE.drapeCarveWidth / PANEL_ASPECT]] as const) {
           const input = document.querySelector<HTMLInputElement>(`input[data-key="${k}"]`);
-          if (input) input.value = String(v);
-          const val = document.getElementById(`val_${k}`);
-          if (val) val.textContent = formatSliderValue(v, CARVE_STEP[k]);
+          if (input) syncRange(input, v);
         }
         // The master is rebuilt at the new size; STATE.meshX / meshY follow it there (syncSizeControls).
         onDrapeCarveChanged();
         return;
       }
-      if (reliefMasterActive() && RELIEF_LOCKED_KEYS.has(key)) {
-        sl.value = String(STATE[key as keyof typeof STATE]);
+      if (controlIsReadOnly(key)) {
+        syncRange(sl, Number(STATE[key as keyof typeof STATE]));
         showToast('A relief master fixes size, stock and heights. Load an image to change them.', 3000);
         return;
       }
-      const v = parseFloat(sl.value);
+      const v = readRangeValue(sl);
       (STATE as unknown as Record<string, unknown>)[key] = v;
-      const valEl = document.getElementById('val_' + key);
-      if (valEl) valEl.textContent = formatSliderValue(v, Number(sl.dataset.step ?? sl.step));
+      syncRange(sl, v);
 
       // Aspect ratio lock
       if (STATE.aspectLocked && STATE.depthMapAR && (key === 'meshX' || key === 'meshY')) {
@@ -818,7 +810,7 @@ function wireControls(): void {
     sl.addEventListener('dblclick', () => {
       const def = sl.dataset.default;
       if (def === undefined) return;
-      sl.value = def;
+      syncRange(sl, Number(def));
       sl.dispatchEvent(new Event('input', { bubbles: true }));
     });
   });
@@ -869,6 +861,7 @@ function wireControls(): void {
 
   // Section collapse
   wireSectionCollapse();
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('#controlsPane [data-default]').forEach(attachControlReset);
 }
 
 /** Show the demo image on DEPTH MAP: the board keeps a DEPTH MAP share link's size while it still is
@@ -897,53 +890,16 @@ export function syncAspectLockButton(): void {
   if (STATE.mode !== 'drape') {
     for (const key of ['meshX', 'meshY'] as const) {
       const input = document.querySelector<HTMLInputElement>(`input[data-key="${key}"]`);
-      if (input) {
-        input.step = STATE.aspectLocked || !Number.isInteger(STATE[key]) ? 'any' : '1';
-        input.value = String(STATE[key]);
-      }
-      const label = document.getElementById(`val_${key}`);
-      if (label) label.textContent = formatSliderValue(STATE[key], 1);
+      if (input) syncRange(input, STATE[key]);
     }
   }
-}
-
-const isMobile = (): boolean => window.matchMedia('(max-width: 900px)').matches;
-
-/** Wire accordion collapse/expand on a single section. Exported for SBP profile rebuild. */
-export function wireSectionAccordion(section: Element): void {
-  const sidebar = document.getElementById('sidebar');
-  if (!sidebar) return;
-  const header = section.querySelector<HTMLElement>('.section-header');
-  if (!header) return;
-  const syncExpanded = (): void => {
-    header.setAttribute('aria-expanded', String(!section.classList.contains('collapsed')));
-  };
-  header.addEventListener('click', () => {
-    if (isMobile()) {
-      const sections = sidebar.querySelectorAll('.section');
-      const wasCollapsed = section.classList.contains('collapsed');
-      sections.forEach(s => s.classList.add('collapsed'));
-      if (wasCollapsed) section.classList.remove('collapsed');
-      sections.forEach(s => {
-        const h = s.querySelector<HTMLElement>('.section-header');
-        if (h) h.setAttribute('aria-expanded', String(!s.classList.contains('collapsed')));
-      });
-    } else {
-      section.classList.toggle('collapsed');
-      syncExpanded();
-    }
-  });
-  syncExpanded();
+  refreshControlResets();
 }
 
 function wireSectionCollapse(): void {
   const sidebar = document.getElementById('sidebar')!;
   const sections = sidebar.querySelectorAll('.section');
   sections.forEach(s => wireSectionAccordion(s));
-  if (isMobile()) {
-    const visible = [...sections].filter(s => (s as HTMLElement).offsetParent !== null);
-    visible.forEach((s, i) => { if (i > 0) s.classList.add('collapsed'); });
-  }
 
   // Noise type select
   const sel = document.getElementById('selNoiseType') as HTMLSelectElement | null;
@@ -963,7 +919,11 @@ function wireSectionCollapse(): void {
   const seedEl = document.getElementById('seedInput') as HTMLInputElement | null;
   if (seedEl) {
     seedEl.addEventListener('change', () => {
-      STATE.seed = seedEl.value ? parseInt(seedEl.value) || hashString(seedEl.value) : 0;
+      if (!seedEl.value.trim()) { randomSeed(); return; }
+      const value = seedEl.value.trim();
+      const parsed = Number(value);
+      STATE.seed = Number.isFinite(parsed) ? Math.trunc(parsed) : hashString(value);
+      seedEl.value = String(STATE.seed);
       generateMesh();
     });
   }
