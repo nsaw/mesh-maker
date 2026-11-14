@@ -211,7 +211,8 @@ try {
   Object.assign(STATE,DEFAULTS,{mode:'noise',noiseType:'voronoi-relief',meshX:6,meshY:4,
     resolution:16,reliefWallWidth:.9,reliefCellSize:1});
   generateNoiseMesh();
-  assert.equal(STATE.reliefCrestClipStatus,'collapsed');
+  // Physical cell measurements retain a real band here; the coarse output grid previously missed it.
+  assert.equal(STATE.reliefCrestClipStatus,'narrowed');
   const diagnosed={vertices:STATE.vertices,cols:STATE.cols,rows:STATE.rows,genTime:STATE.genTime,
     reliefTruncatedFrom:STATE.reliefTruncatedFrom,reliefCrestClipStatus:STATE.reliefCrestClipStatus};
   Object.assign(STATE,{resolution:32,reliefCellSize:0});
