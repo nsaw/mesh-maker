@@ -74,7 +74,6 @@ jobs:
   # Linux retains the browser functional checks. Strict Metal/4x timing remains
   # a separate gate on identified reference hardware, not every hosted runner.
   browser_checks:
-    needs: numerical_checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
