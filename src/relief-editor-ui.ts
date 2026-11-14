@@ -153,7 +153,12 @@ export function setupCellEditor(): void {
     const project = reliefEditor.current;
     if (editorIsActive() && project) {
       const encoded = encodeReliefProject(project);
-      if (encoded !== applied) { restoreReliefDocument(); generateMesh(); }
+      if (encoded !== applied) {
+        STATE.activePreset = null; STATE.activeProfile = null;
+        const preset = document.getElementById('selPreset') as HTMLSelectElement | null; if (preset) preset.value = '';
+        document.querySelector('.preset-pill.active[data-profile]')?.classList.remove('active');
+        restoreReliefDocument(); generateMesh();
+      }
     }
     syncCellEditor(); editorChanged();
   };

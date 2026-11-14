@@ -1,3 +1,5 @@
+import { completedCellGraph, cellGraphStatus, requestCellGraph, setCellGraphListener } from './relief-cell-graph';
+import { noiseGeneration } from './noise/controller';
 import { STATE } from './state';
 import { planToScreen, screenToPlan, setCameraFromState, setPlanProjectionListener } from './render';
 import { cellTool, editorIsActive, reliefEditor, selectedCell, selectCell, setEditorChangeListener, syncCellEditor } from './relief-editor-ui';
@@ -31,6 +33,18 @@ export function drawCellOverlay(): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, rect.width, rect.height);
   const style = getComputedStyle(canvas), accent = style.getPropertyValue('--accent').trim(), text = style.getPropertyValue('--text').trim(), warn = style.getPropertyValue('--warn').trim();
+  const graph = completedCellGraph();
+  const status = document.getElementById('cellGraphStatus'); if (status) status.textContent = cellGraphStatus();
+  if (graph) {
+    const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+    ctx.strokeStyle = text; ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
+    for (const path of [...graph.inner, graph.outer]) {
+      ctx.beginPath();
+      path.nodes.forEach((id, i) => { const node = nodes.get(id)!; const p = planToScreen(node.x, node.y); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      if (path.closed) ctx.closePath(); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   const {sites} = project;
   for (let i = 0; i < sites.ids.length; i++) {
     const point = planToScreen(sites.xy[i * 2], sites.xy[i * 2 + 1]);
@@ -50,6 +64,9 @@ function report(error: unknown): void { showToast(error instanceof Error ? error
 export function setupCellOverlay(): void {
   if (installed) return; installed = true;
   canvas = document.getElementById('cellOverlay') as HTMLCanvasElement;
+  setCellGraphListener(drawCellOverlay);
+  noiseGeneration.subscribeFullRelief(() => { if (STATE.viewMode === 'plan' && editorIsActive()) void requestCellGraph(); });
+  document.querySelector('[data-view="plan"]')?.addEventListener('click', () => { if (editorIsActive()) void requestCellGraph(); });
   setPlanProjectionListener(drawCellOverlay); setEditorChangeListener(drawCellOverlay);
   const pointers = new Set<number>();
   let blocked = false;

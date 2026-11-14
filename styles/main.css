@@ -798,5 +798,6 @@ body[data-mobile-layout="true"] .sponsor-img-wrap { min-height: 44px; }
 .cell-overlay:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 900px) {
   .cell-editor-actions .btn, .cell-coordinates input[type="number"], .cell-coordinates label:last-child { min-height: 44px; font-size: 13px; }
+  .cell-coordinates input[type="checkbox"] { width: 44px; height: 44px; }
   .cell-coordinates label, .cell-editor .profile-note { font-size: 13px; }
 }

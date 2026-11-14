@@ -39,6 +39,7 @@ export class NoiseGeneration {
   private request: Request | null = null;
   private full: NoiseSurface | null = null;
   private error: string | null = null;
+  private invalidationListeners = new Set<() => void>();
   private reliefListeners = new Set<(source: NonNullable<NoiseSurface['reliefSource']>, revision: number) => void>();
   private tracked = false;
   private gesture = 0;
@@ -69,6 +70,7 @@ export class NoiseGeneration {
     this.params = noiseSurfaceParams(params);
     this.full = null;
     this.error = null;
+    for (const listener of this.invalidationListeners) listener();
     return this.revision;
   }
 
@@ -91,6 +93,9 @@ export class NoiseGeneration {
     return source && this.params && !this.exportBlock(this.params) ? publishReliefSource(source, source.params) : null;
   }
 
+  subscribeInvalidation(listener: () => void): () => void {
+    this.invalidationListeners.add(listener); return () => { this.invalidationListeners.delete(listener); };
+  }
   subscribeFullRelief(listener: (source: NonNullable<NoiseSurface['reliefSource']>, revision: number) => void): () => void {
     this.reliefListeners.add(listener); return () => { this.reliefListeners.delete(listener); };
   }
@@ -109,6 +114,7 @@ export class NoiseGeneration {
     this.full = null;
     this.error = null;
     this.tracked = false;
+    for (const listener of this.invalidationListeners) listener();
     this.onBusy(false);
   }
 

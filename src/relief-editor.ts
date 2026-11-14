@@ -5,7 +5,7 @@ import type { NoiseSurface } from './noise/surface';
 
 export const PLACEMENT_KEYS = new Set<keyof ReliefProjectParams>([
   'noiseType', 'meshX', 'meshY', 'seed', 'reliefCellSize', 'reliefJitter', 'reliefRelaxIterations',
-  'reliefDensityStrength', 'reliefDensityNoise', 'reliefDensityNoiseFreq', 'reliefCellSizeGradient',
+  'reliefDepthVariation', 'reliefDensityStrength', 'reliefDensityNoise', 'reliefDensityNoiseFreq', 'reliefCellSizeGradient',
   'reliefRadialFociCount', 'reliefRadialFocus1X', 'reliefRadialFocus1Y', 'reliefRadialFocus2X', 'reliefRadialFocus2Y',
   'reliefRadialFocus3X', 'reliefRadialFocus3Y', 'reliefRadialStrength', 'reliefRadialFalloff', 'reliefRadialGrow', 'reliefRadialWarp', 'reliefRadialMode',
   'distortion', 'warpFreq', 'reliefAttractorMode', 'reliefAttractorX', 'reliefAttractorY', 'reliefAttractorRadius', 'reliefAttractorFalloff',

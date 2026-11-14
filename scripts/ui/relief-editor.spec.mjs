@@ -15,6 +15,7 @@ async function download(page, button) {
   const stream = await file.createReadStream(), chunks = []; for await (const chunk of stream) chunks.push(chunk); return Buffer.concat(chunks);
 }
 const save = async page => JSON.parse((await download(page, '#btnSaveProject')).toString());
+async function dxf(page) { await page.click('[data-fmt="dxf"]'); const text = await download(page, '#btnExport'); await page.click('[data-fmt="stl"]'); return text; }
 const idle = async page => {await page.waitForFunction(() => !document.getElementById('genOverlay')?.classList.contains('visible'));};
 async function point(page, x, y) {
   const rect = await page.locator('#cellOverlay').boundingBox(); assert(rect);
@@ -33,16 +34,21 @@ try {
   await page.goto(url); await idle(page); await page.click('#btnFreezeCells');
   await page.waitForSelector('#cellOverlay', {state: 'visible'}); await idle(page);
   await page.click('#btnZoomExtents');
-  const initial = await save(page), before = await download(page, '#btnExport'), initialXY = xy(initial);
+  const initial = await save(page), before = await download(page, '#btnExport'), initialXY = xy(initial), beforeDxf = await dxf(page);
+  assert.match(beforeDxf.toString(), /CUT_INNER/);
   const index = initial.sites.ids.findIndex((_, i) => initialXY[i * 2] > 1 && initialXY[i * 2] < 6 && initialXY[i * 2 + 1] > 1 && initialXY[i * 2 + 1] < 5); assert(index >= 0);
   const start = await point(page, initialXY[index * 2], initialXY[index * 2 + 1]);
   await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(start.x + start.inch, start.y, {steps: 8}); await page.mouse.up(); await idle(page);
   const moved = await save(page), movedXY = xy(moved);
   assert(Math.abs(movedXY[index * 2] - initialXY[index * 2] - 1) < 0.02, 'actual mouse drag moves the producer site one inch');
+  assert.notDeepEqual(await dxf(page), beforeDxf, 'the same completed-source cell boundary graph changes with a one-inch move');
+  const owner = (coords, x, y) => {let best = Infinity, id = -1; for (let i = 0; i < coords.length / 2; i++) {const d = (coords[i*2]-x)**2 + (coords[i*2+1]-y)**2; if (d < best) {best = d; id = i;}} return id;};
+  assert(Array.from({length: 4096}, (_, i) => [i % 64 / 63 * 8, Math.floor(i / 64) / 63 * 6]).some(([x,y]) => owner(initialXY,x,y) !== owner(movedXY,x,y)), 'the actual Euclidean owner oracle changes after the drag');
   assert.notDeepEqual(await download(page, '#btnExport'), before, 'the actual exported mesh changes after the edit');
   await page.click('#btnCellUndo'); await idle(page);
   assert.deepEqual(await download(page, '#btnExport'), before, 'one undo restores all emitted STL bytes');
   assert.deepEqual((await save(page)).sites, initial.sites);
+  assert.deepEqual(await dxf(page), beforeDxf, 'Undo restores the complete ownership boundary network');
   await page.mouse.click(start.x, start.y);
   await page.locator('#cellOverlay').press('ArrowRight'); await idle(page);
   assert.equal(xy(await save(page))[index * 2], initialXY[index * 2] + 0.01);
@@ -68,9 +74,38 @@ try {
   assert.deepEqual((await save(page)).sites, pinned.sites, 'Save/Open preserves exact Float64 sites, identities and pins');
   await page.locator('#cellProjectInput').setInputFiles({name: 'corrupt.mcproject', mimeType: 'application/json', buffer: Buffer.from('{')});
   await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('JSON')); assert.deepEqual((await save(page)).sites, pinned.sites);
+  await page.evaluate(() => {
+    window.editorNativeWorker = window.Worker;
+    window.Worker = class extends window.editorNativeWorker {
+      constructor(url, options) { super(url, options); this.editorJob = String(url).includes('relief-editor-worker'); }
+      postMessage(...args) { if (this.editorJob) throw new Error('Injected project Worker failure'); super.postMessage(...args); }
+    };
+  });
+  await page.locator('#cellProjectInput').setInputFiles({name: 'worker-error.mcproject', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned))});
+  await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('Injected project Worker failure'));
+  assert.deepEqual((await save(page)).sites, pinned.sites, 'Worker preflight errors preserve the current document');
+  await page.evaluate(() => {window.Worker = window.editorNativeWorker;});
+  await page.evaluate(() => {
+    window.Worker = class extends window.editorNativeWorker {
+      constructor(url, options) { super(url, options); this.editorJob = String(url).includes('relief-editor-worker'); }
+      postMessage(...args) { if (this.editorJob) {window.releaseEditorPreflight = () => super.postMessage(...args); window.editorPreflightHeld = true;} else super.postMessage(...args); }
+    };
+  });
+  await page.locator('#cellProjectInput').setInputFiles({name: 'late.mcproject', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned))});
+  await page.waitForFunction(() => window.editorPreflightHeld);
+  await page.click('#cellTool_move');
+  await page.mouse.click(start.x, start.y); await page.locator('#cellOverlay').press('ArrowRight'); await idle(page);
+  const newer = await save(page); assert.notDeepEqual(newer.sites, pinned.sites);
+  await page.evaluate(() => {window.releaseEditorPreflight(); window.Worker = window.editorNativeWorker;});
+  await page.waitForTimeout(100); assert.deepEqual((await save(page)).sites, newer.sites, 'late Worker import cannot replace a newer keyboard edit');
+  await page.click('#btnCellUndo'); await idle(page);
   await page.locator('#sl_reliefCellSize').evaluate(el => {el.value = '1'; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));});
   assert.match(await page.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
   assert.deepEqual((await save(page)).sites, pinned.sites, 'placement settings cannot replace manual sites implicitly');
+  await page.click('#btnCellDiscard');
+  await page.locator('#sl_reliefDepthVariation').evaluate(el => {el.value = '0.6'; el.dispatchEvent(new Event('input', {bubbles: true}));});
+  assert.match(await page.locator('#cellEditorStatus').innerText(), /Layout changes pending/);
+  assert.equal((await save(page)).params.reliefDepthVariation, pinned.params.reliefDepthVariation, 'site-deletion depth variation is staged too');
   await page.click('#btnCellDiscard');
   for (const mode of ['solid', 'wireframe', 'both', 'points', 'plan']) {await page.click(`[data-view="${mode}"]`); await idle(page);}
   await page.click('[data-mode="depthmap"]'); await page.click('[data-mode="noise"]'); await idle(page);

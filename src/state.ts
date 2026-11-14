@@ -10,7 +10,7 @@ import type { ReliefAttractorMode, ReliefBaseMode, ReliefCrestClipStatus, Relief
 export interface MeshState extends DrapeSettings {
   mode: 'noise' | 'depthmap' | 'drape';
   viewMode: 'solid' | 'wireframe' | 'both' | 'points' | 'plan';
-  exportFormat: 'stl' | 'obj' | '3dm' | 'heightmap' | 'sbp';
+  exportFormat: 'stl' | 'obj' | '3dm' | 'heightmap' | 'sbp' | 'dxf';
   // Noise params
   noiseType: 'simplex' | 'perlin' | 'ridged' | 'fbm' | 'voronoi'
     | 'value' | 'opensimplex2' | 'worley' | 'billow' | 'turbulence'

@@ -91,13 +91,16 @@ export function setupTabs(): void {
 /** Show/hide export-bar controls and sidebar SBP section based on current format */
 export function updateExportControls(): void {
   const isSBP = STATE.exportFormat === 'sbp';
+  const isDXF = STATE.exportFormat === 'dxf';
+  const dxf = document.querySelector<HTMLButtonElement>('[data-fmt="dxf"]');
+  if (dxf) dxf.disabled = STATE.mode !== 'noise' || STATE.noiseType !== 'voronoi-relief';
   updateEffectiveOffsetDisplay();
 
   // Toggle mesh-export controls (irrelevant for SBP)
   const meshControls = ['chkWatertight', 'chkBinary', 'chk3dmPointCloud'];
   for (const id of meshControls) {
     const el = document.getElementById(id)?.closest('.check-row') as HTMLElement | null;
-    if (el) el.style.display = isSBP ? 'none' : '';
+    if (el) el.style.display = isSBP || isDXF ? 'none' : '';
   }
 
   // Toggle SBP sidebar section (override CSS .sbp-only { display: none })
