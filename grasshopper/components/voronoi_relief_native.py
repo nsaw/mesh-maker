@@ -171,6 +171,24 @@ class _SiteGrid(object):
                         return True
         return False
 
+    def within_radius(self, x, y, radius, cos_a=1.0, sin_a=0.0, scale=1.0):
+        if radius != radius or radius < 0 or radius > self.MAX_COORDINATE:
+            raise ValueError('Site radius exceeds supported numeric range')
+        result = []
+        margin = 16 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), radius)
+        isotropic = scale <= 1.0001
+        for j in range(self._row(y - radius - margin), self._row(y + radius + margin) + 1):
+            for i in range(self._column(x - radius - margin), self._column(x + radius + margin) + 1):
+                for index in self.buckets.get((i, j), ()):
+                    dx = x - self.sites[index][0]
+                    dy = y - self.sites[index][1]
+                    xr = dx * cos_a + dy * sin_a
+                    yr = -dx * sin_a + dy * cos_a
+                    d = math.sqrt(dx * dx + dy * dy) if isotropic else math.sqrt((xr * scale) ** 2 + yr * yr)
+                    if d < radius:
+                        result.append((index, d))
+        return sorted(result, key=lambda item: item[0])
+
     def nearest(self, x, y, distance_limit=float('inf')):
         if x != x or y != y or abs(x) > self.MAX_COORDINATE or abs(y) > self.MAX_COORDINATE:
             raise ValueError('Site query coordinates exceed supported numeric range')

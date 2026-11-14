@@ -91,6 +91,26 @@ export class SiteGrid {
     return false;
   }
 
+  /** Complete compact support, in stable site order. Metric inflation bounds the search
+   * by the world-space radius; the final distance predicate owns membership. */
+  withinRadius(x: number, y: number, radius: number, cosA = 1, sinA = 0, scale = 1): Array<{index: number; distance: number}> {
+    if (!Number.isFinite(radius) || radius < 0) throw new RangeError('Site radius must be finite and nonnegative');
+    const result: Array<{index: number; distance: number}> = [];
+    const margin = 16 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), radius);
+    const x0 = this.column(x - radius - margin), x1 = this.column(x + radius + margin);
+    const y0 = this.row(y - radius - margin), y1 = this.row(y + radius + margin);
+    const isotropic = scale <= 1.0001;
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      for (const index of this.buckets[j * this.columns + i] ?? []) {
+        const dx = x - this.sites[index].x, dy = y - this.sites[index].y;
+        const distance = isotropic ? Math.hypot(dx, dy)
+          : Math.hypot((dx * cosA + dy * sinA) * scale, -dx * sinA + dy * cosA);
+        if (distance < radius) result.push({index, distance});
+      }
+    }
+    return result.sort((a, b) => a.index - b.index);
+  }
+
   nearestOwner(x: number, y: number): number {
     return this.query(x, y, 1, 0, 1, true).idx;
   }

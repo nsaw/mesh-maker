@@ -189,6 +189,24 @@ class _SiteGrid(object):
                         return True
         return False
 
+    def within_radius(self, x, y, radius, cos_a=1.0, sin_a=0.0, scale=1.0):
+        if radius != radius or radius < 0 or radius > self.MAX_COORDINATE:
+            raise ValueError('Site radius exceeds supported numeric range')
+        result = []
+        margin = 16 * self.EPSILON * max(self.coordinate_scale, abs(x), abs(y), radius)
+        isotropic = scale <= 1.0001
+        for j in range(self._row(y - radius - margin), self._row(y + radius + margin) + 1):
+            for i in range(self._column(x - radius - margin), self._column(x + radius + margin) + 1):
+                for index in self.buckets.get((i, j), ()):
+                    dx = x - self.sites[index][0]
+                    dy = y - self.sites[index][1]
+                    xr = dx * cos_a + dy * sin_a
+                    yr = -dx * sin_a + dy * cos_a
+                    d = math.sqrt(dx * dx + dy * dy) if isotropic else math.sqrt((xr * scale) ** 2 + yr * yr)
+                    if d < radius:
+                        result.append((index, d))
+        return sorted(result, key=lambda item: item[0])
+
     def nearest(self, x, y, distance_limit=float('inf')):
         if x != x or y != y or abs(x) > self.MAX_COORDINATE or abs(y) > self.MAX_COORDINATE:
             raise ValueError('Site query coordinates exceed supported numeric range')
@@ -552,9 +570,22 @@ class VoronoiReliefNoise(object):
         if t < 0.0: t = 0.0
         elif t > 1.0: t = 1.0
         return t * t * (3.0 - 2.0 * t)
-    def _junction_blend(self, pair, triple, quad, three, four):
-        if three == 0.0: return pair
-        return (1.0 - three) * pair + (three - four) * triple + four * quad
+    def _junction_blend(self, pair, neighborhood, support):
+        if support == 0.0: return pair
+        return (1.0 - support) * pair + support * neighborhood
+    def _junction_fields(self, candidates, nearest, static_values, slope_values):
+        if nearest != nearest or nearest < 0 or nearest == float('inf'):
+            raise ValueError('Junction nearest distance must be finite and nonnegative')
+        weight_sum = 0.0; static_sum = 0.0; slope_sum = 0.0
+        for candidate, distance in candidates:
+            ratio = distance / max(nearest, 1e-9)
+            weight = (1.0 - self._smoothstep(2.0 / 0.98 - 1.0, 2.08, ratio)) ** 2
+            weight_sum += weight
+            static_sum += weight * static_values[candidate]
+            slope_sum += weight * slope_values[candidate]
+        if not weight_sum > 0.0 or any(v != v or abs(v) == float('inf') for v in [static_sum, slope_sum]):
+            raise ValueError('Junction support must have positive finite weights and fields')
+        return static_sum / weight_sum, slope_sum / weight_sum
     def _edge_hash01(self, a, b, seed):
         # v21 per-EDGE hash. ORDERED (a, b) gives each SIDE of a shared ridge its own
         # value (wall asymmetry); pass (min, max) for a value both sides agree on.
@@ -1094,6 +1125,7 @@ class VoronoiReliefNoise(object):
         depth_variation = max(0.0, min(1.0, p.get('depth_variation', 0.0)))
         junction_lift = max(0.0, min(1.0, p.get('junction_lift', 0.0)))
         wall_noise_gen = SimplexNoise(seed + 17 + 83) if wall_frac > 0 else None
+        junction_field_gen = wall_noise_gen if wall_noise_gen is not None else SimplexNoise(seed + 17 + 83)
         wall_noise_freq = 0.45 / max(0.2, p['cell_size'])
         crest_variation = max(0.0, min(1.0, p.get('crest_variation', 0.0)))
         crest_gen = SimplexNoise(seed + 17 + 97) if crest_variation > 0 else None
@@ -1128,6 +1160,7 @@ class VoronoiReliefNoise(object):
         pillow_amt = max(0.0, min(1.0, p.get('pillow', 0.0)))
         pillow_coverage = max(0.0, min(1.0, p.get('pillow_coverage', 0.6)))
         inv2s2_radial = 1.0 / (2.0 * sigma_radial * sigma_radial)
+        junction_grid = _SiteGrid.from_sites(sites)
         out = [0.0] * (cols * rows)
         # v23 membrane-cushion buffers: the crown SHAPE comes from a per-cell membrane
         # solve after this pass (Poisson, u=0 clamped at the gutter ring, composed
@@ -1181,8 +1214,6 @@ class VoronoiReliefNoise(object):
                 # values would jump there and render cliffs along every cell corner).
                 nb2 = idx2 if idx2 >= 0 else idx
                 nb3 = idx3 if idx3 >= 0 else nb2
-                nb4 = idx4 if idx4 >= 0 else nb3
-                jn4_s = self._smoothstep(0.65, 0.98, 1.0 - min(1.0, (f4 - f1) / max(1e-9, f4 + f1))) if f4 < float('inf') else 0.0
                 e2_side = self._edge_hash01(idx, nb2, seed + 59)
                 e2_shared = self._edge_hash01(min(idx, nb2), max(idx, nb2), seed + 53)
                 e3_side = self._edge_hash01(idx, nb3, seed + 59)
@@ -1196,13 +1227,9 @@ class VoronoiReliefNoise(object):
                     edge_mix = 0.5 - 0.5 * self._smoothstep(0.0, 0.3, -edge_ratio)
                 edge_side = edge_mix * e2_side + (1.0 - edge_mix) * e3_side
                 pair_shared = edge_mix * e2_shared + (1.0 - edge_mix) * e3_shared
-                shared23 = self._edge_hash01(min(nb2, nb3), max(nb2, nb3), seed + 53)
-                trio_shared = (e2_shared + e3_shared + shared23) / 3.0
-                quad_shared = (e2_shared + e3_shared + shared23
-                    + self._edge_hash01(min(idx, nb4), max(idx, nb4), seed + 53)
-                    + self._edge_hash01(min(nb2, nb4), max(nb2, nb4), seed + 53)
-                    + self._edge_hash01(min(nb3, nb4), max(nb3, nb4), seed + 53)) / 6.0
-                edge_shared = self._junction_blend(pair_shared, trio_shared, quad_shared, jn_s, jn4_s)
+                wall_field_noise = junction_field_gen.noise(x * wall_noise_freq, y * wall_noise_freq) if wall_noise_gen is not None or jn_s > 0.0 else 0.0
+                junction_shared = max(0.0, min(1.0, 0.5 + 0.5 * wall_field_noise))
+                edge_shared = self._junction_blend(pair_shared, junction_shared, jn_s)
                 # Dissolution fades near junction corners (pairwise blend is ill-conditioned
                 # there; physically, references dissolve boundaries MID-EDGE, nodes survive).
                 dissolve = ((1.0 - self._smoothstep(0.06, 0.3, edge_shared)) * self.EDGE_DISSOLVE_MAX
@@ -1210,13 +1237,16 @@ class VoronoiReliefNoise(object):
                 # v21.1 blended static depth multiplier + boundary-fading tilt weight.
                 owner_mix = 0.5 + 0.5 * min(1.0, db / max(1e-6, 0.35 * inr))
                 nb_mul = edge_mix * static_mul[nb2] + (1.0 - edge_mix) * static_mul[nb3]
+                junction_static = static_mul[idx]; junction_slope = slope_mul[idx]
+                if jn_s > 0.0:
+                    radius = 2.08 * max(f1, 1e-9)
+                    candidates = junction_grid.within_radius(qx, qy, radius, cosA, sinA, aniso_scale)
+                    junction_static, junction_slope = self._junction_fields(candidates, f1, static_mul, slope_mul)
                 static_mul_blended = self._junction_blend(owner_mix * static_mul[idx] + (1.0 - owner_mix) * nb_mul,
-                    (static_mul[idx] + static_mul[nb2] + static_mul[nb3]) / 3.0,
-                    (static_mul[idx] + static_mul[nb2] + static_mul[nb3] + static_mul[nb4]) / 4.0, jn_s, jn4_s)
+                    junction_static, jn_s)
                 nb_slope = edge_mix * slope_mul[nb2] + (1.0 - edge_mix) * slope_mul[nb3]
                 slope_blended = self._junction_blend(owner_mix * slope_mul[idx] + (1.0 - owner_mix) * nb_slope,
-                    (slope_mul[idx] + slope_mul[nb2] + slope_mul[nb3]) / 3.0,
-                    (slope_mul[idx] + slope_mul[nb2] + slope_mul[nb3] + slope_mul[nb4]) / 4.0, jn_s, jn4_s)
+                    junction_slope, jn_s)
                 owner_fade = max(0.0, 2.0 * owner_mix - 1.0)
                 # Ridge crest band: a physical plateau on the shared boundary. The plateau
                 # width SWINGS along each edge with the wall-noise field (chunky-to-thin
@@ -1229,7 +1259,7 @@ class VoronoiReliefNoise(object):
                     h_seam = self._cell_hash01(idx, seed + 29)
                     wall_scale *= 1.0 + (h_seam - 0.5) * 0.8 * depth_variation
                 if wall_noise_gen is not None:
-                    wn = wall_noise_gen.noise(x * wall_noise_freq, y * wall_noise_freq)
+                    wn = wall_field_noise
                     wall_scale *= max(0.3, 1.0 + 0.6 * wn + 1.1 * jn_s)
                     # Junction DELTAS use a wider gate than the lift term: the plateau
                     # flares well before the corner into bold triangular Y-masses.

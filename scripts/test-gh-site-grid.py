@@ -118,6 +118,40 @@ class SiteGridTests(unittest.TestCase):
         self.assertFalse(Grid([[0., 0.]], 1).has_within(1, 0, 1))
         self.assertTrue(Grid([[0., 0.]], 1).has_within(math.nextafter(1, 0), 0, 1))
 
+    def test_metric_radius_matches_independent_scan(self):
+        rng = random.Random(887)
+        sites = [[rng.uniform(-4, 4), rng.uniform(-4, 4)] for _ in range(100)]
+        grid = Grid.from_sites(sites)
+        for scale in [1., 1.00001, 2.7]:
+            for _ in range(100):
+                x = rng.uniform(-8, 8); y = rng.uniform(-8, 8); radius = rng.uniform(.01, 3.)
+                expected = []
+                for index, p in enumerate(sites):
+                    dx = x - p[0]; dy = y - p[1]
+                    xr = (dx + dy) / math.sqrt(2); yr = (-dx + dy) / math.sqrt(2)
+                    d = math.sqrt(dx*dx + dy*dy) if scale <= 1.0001 else math.sqrt((xr*scale)**2 + yr*yr)
+                    if d < radius:
+                        expected.append((index, d))
+                actual = grid.within_radius(x, y, radius, 1/math.sqrt(2), 1/math.sqrt(2), scale)
+                self.assertEqual([p[0] for p in actual], [p[0] for p in expected])
+                for a, b in zip(actual, expected):
+                    self.assertAlmostEqual(a[1], b[1], places=13)
+        self.assertEqual(Grid([[0., 0.]], 1).within_radius(1., 0., 1.), [])
+        with self.assertRaises(ValueError):
+            grid.within_radius(0., 0., math.inf)
+        lattice = [[float(i), float(j)] for j in range(64) for i in range(64)]
+        observed = CountingSites(lattice)
+        radius_grid = Grid(observed, 1., (0., 0., 64., 64.)); observed.reads = 0
+        for i in range(100):
+            radius_grid.within_radius(i * .371 % 64, i * .217 % 64, 1.2)
+        self.assertLess(observed.reads, 100 * 100)
+        for count in [3, 4, 5, 9]:
+            coincident = [[0., 0.]] * count
+            candidates = Grid.from_sites(coincident).within_radius(0., 0., 2.08e-9)
+            values = [float(i + 1)/(count + 1) for i in range(count)]
+            result = Noise(0)._junction_fields(candidates, 0., values, values)
+            self.assertEqual(result, (sum(values)/count, sum(values)/count))
+
     def test_sequential_moves_and_ties(self):
         sites = [[0., 0.], [2., 0.], [1., 2.]]
         grid = Grid(sites, .3, (0., 0., 3., 3.))
