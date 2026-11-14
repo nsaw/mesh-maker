@@ -527,12 +527,18 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
 
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const payloadVersion = parsed._v ?? 0;
-    if (!Number.isInteger(payloadVersion) || payloadVersion < 0) return {};
+    if (!Number.isInteger(payloadVersion) || payloadVersion < 0) {
+      invalidCellLink = Object.prototype.hasOwnProperty.call(parsed, '_sites');
+      return {};
+    }
     if (payloadVersion < CURRENT_PAYLOAD_VERSION) {
       outdatedLinkReset = true;
       return {};
     }
-    if (payloadVersion !== CURRENT_PAYLOAD_VERSION) return {};
+    if (payloadVersion !== CURRENT_PAYLOAD_VERSION) {
+      invalidCellLink = Object.prototype.hasOwnProperty.call(parsed, '_sites');
+      return {};
+    }
 
     for (const key of URL_SERIALIZABLE_KEYS) {
       if (key in parsed) {

@@ -53,6 +53,19 @@ try {
     await page.goto(`${origin}/#c=${encode({_v: version, noiseType: 'voronoi-relief', seed: 47, _sites: {...expected, pins: ''}})}`);
     await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('cell link is invalid'));
     assert.equal(await page.locator('#selNoiseType').inputValue(), 'simplex');
+    // Back and Forward must restore the whole document in both fragment directions.
+    await page.goto(`${origin}/`);
+    await page.waitForFunction(() => document.getElementById('selNoiseType')?.value === 'simplex');
+    await page.evaluate(url => { window.location.hash = url; }, `c=${encode({_v: version, noiseType: 'voronoi-relief', resolution: 16, _sites: wire(2)})}`);
+    await page.waitForFunction(() => document.getElementById('selNoiseType')?.value === 'voronoi-relief');
+    await page.goBack();
+    await page.waitForFunction(() => document.getElementById('selNoiseType')?.value === 'simplex');
+    assert.equal(new URL(page.url()).hash, '');
+    await page.goForward();
+    await page.waitForFunction(() => document.getElementById('selNoiseType')?.value === 'voronoi-relief');
+    await page.goto(`${origin}/#c=${encode({_v: version + 1, noiseType: 'voronoi-relief', _sites: expected})}`);
+    await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('cell link is invalid'));
+    assert.equal(await page.locator('#selNoiseType').inputValue(), 'simplex');
     assert.deepEqual(errors, []);
     await context.close();
     process.stdout.write(`PASS frozen relief Copy Link and invalid-document refusal at ${width}px\n`);
