@@ -403,7 +403,7 @@ const URL_SERIALIZABLE_KEYS: (keyof MeshState)[] = [
 ];
 
 // Generation and preset semantics changed. Incompatible links reset explicitly.
-export const CURRENT_PAYLOAD_VERSION = 20;
+export const CURRENT_PAYLOAD_VERSION = 21;
 let outdatedLinkReset = false;
 
 /** Read and clear the reset notice from the latest deserialize operation. */
@@ -529,8 +529,8 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
     // Clamp untrusted numeric ranges from URL payloads. Sliders enforce these in the UI,
     // but payloads can come from any source (manual URL edit, third-party share). Without
     // these guards, a crafted link can spin the browser:
-    //   - reliefRelaxIterations: each pass scans every sample × every site (O(rows·cols·sites))
-    //   - reliefDensityStrength: multiplies the site count itself, then both Pass 1+2 scan all sites
+    //   - reliefRelaxIterations repeats relaxation over the bounded site population
+    //   - reliefDensityStrength increases candidate population before representative selection
     //
     // The allowlist boundary admits only actual finite numbers for numeric STATE fields.
     const clampField = (key: keyof MeshState, lo: number, hi: number, integer = false): void => {

@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
-import { SimplexNoiseGen, OpenSimplex2NoiseGen, WaveletNoiseGen } from '../src/noise/generators';
+import { SimplexNoiseGen, OpenSimplex2NoiseGen, WaveletNoiseGen, SIMPLEX_KERNEL_IMPLEMENTATION } from '../src/noise/generators';
 
 for (const seed of [0, 1, 1000, 1001, -1, 2147483647, 4294967295]) {
-  const perm: unknown = Reflect.get(new SimplexNoiseGen(seed), 'perm');
-  assert(Array.isArray(perm));
+  const gen=new SimplexNoiseGen(seed),kernel=gen.describeKernel(),perm=kernel.perm;
+  assert.equal(kernel.implementation,SIMPLEX_KERNEL_IMPLEMENTATION);
+  assert.equal(perm.length,512);
+  assert.equal(kernel.grad2.length,12);
+  assert(Object.isFrozen(kernel)&&Object.isFrozen(perm)&&Object.isFrozen(kernel.grad2));
+  assert(kernel.grad2.every(pair=>Object.isFrozen(pair)));
+  assert.notEqual(perm,gen.describeKernel().perm);
+  const before=gen.noise(.31,.47);
+  assert.equal(Reflect.set(perm,'0',-1),false);
+  assert.equal(Reflect.set(kernel.grad2[0],'0',99),false);
+  assert.equal(gen.noise(.31,.47),before);
   assert.equal(new Set(perm.slice(0, 256)).size, 256, `seed ${seed} permutation`);
 }
 const a = new SimplexNoiseGen(1000), b = new SimplexNoiseGen(1001);

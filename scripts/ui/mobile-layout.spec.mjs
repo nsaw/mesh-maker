@@ -1,3 +1,4 @@
+import { installDeferredLayoutProbe, verifyDeferredLayoutRebuild, verifyPresentationHistory, verifyRootPaneTransitions, verifyVisibleSiteCap } from './presentation-regressions.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -95,6 +96,59 @@ try {
   const receipts = [];
   const output = process.env.MESHCRAFT_SCREENSHOTS;
   if (output) await mkdir(output, { recursive: true });
+  const deferredContext = await browser.newContext({ viewport: { width: 390, height: 664 } });
+  const deferred = await deferredContext.newPage();
+  await deferred.addInitScript(installDeferredLayoutProbe);
+  await deferred.route(/^https:\/\//, route => route.abort());
+  await deferred.goto(origin);
+  await deferred.waitForSelector('#selPreset', { state: 'attached' });
+  await verifyDeferredLayoutRebuild(deferred);
+  await deferredContext.close();
+  process.stdout.write('PASS rebuilds during deferred layout transitions\n');
+  const historyContext = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true });
+  const history = await historyContext.newPage();
+  await history.route(/^https:\/\//, route => route.abort());
+  await history.goto(origin);
+  await history.waitForSelector('#selPreset', { state: 'attached' });
+  await verifyPresentationHistory(history);
+  await verifyRootPaneTransitions(history);
+  await verifyVisibleSiteCap(history);
+  await historyContext.close();
+  process.stdout.write('PASS task/mode breakpoint history, content clamps and visible site cap\n');
+  // An Export opened before the first source arrives must not redefine the initial camera.
+  const earlyContext = await browser.newContext({ viewport: { width: 390, height: 664 }, acceptDownloads: true });
+  const early = await earlyContext.newPage();
+  await early.addInitScript(installFrameProbe);
+  await early.addInitScript(() => {
+    const NativeWorker = window.Worker;
+    window.holdInitialFrame = true;
+    window.Worker = class extends NativeWorker {
+      constructor(url, options) {
+        super(url, options);
+        this.addEventListener('message', event => {
+          if (!window.holdInitialFrame || event.data.type !== 'result' || !event.data.surface) return;
+          event.stopImmediatePropagation();
+          window.releaseInitialFrame = () => {
+            window.holdInitialFrame = false;
+            this.dispatchEvent(new MessageEvent('message', { data: event.data }));
+          };
+        });
+      }
+    };
+  });
+  await early.route(/^https:\/\//, route => route.abort());
+  await early.goto(origin);
+  await early.waitForFunction(() => Boolean(window.releaseInitialFrame));
+  await pane(early, 'export');
+  const earlyDownload = early.waitForEvent('download');
+  await early.locator('#btnExport').click();
+  await early.evaluate(() => window.releaseInitialFrame());
+  await earlyDownload;
+  await early.locator('#sheetHandle').press('Home');
+  await early.waitForFunction(() => Boolean(window.fitProbe));
+  assert(Math.abs(await cameraDepth(early, [18, 12, 0.375]) - 36 * 1.2 * 500 / 390) < 0.0001, 'pending Export preserves the initial portrait camera depth');
+  await earlyContext.close();
+  process.stdout.write('PASS first-frame Export camera regression\n');
   for (const [width, height] of [[390, 664], [430, 932], [834, 1112], [1440, 900]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width <= 900, acceptDownloads: true });
     const page = await context.newPage();
@@ -288,7 +342,7 @@ try {
         const dimensions = await page.locator('#shapePane input[data-key]').evaluateAll(inputs => Object.fromEntries(inputs.map(input => [input.dataset.key, Number(input.dataset.value)])));
         await fit(page);
         await checkProjectedFit(page, { x: dimensions.meshX, y: dimensions.meshY, stock: dimensions.baseThickness });
-        if (output) await page.screenshot({ path: `${output}/${width}-${mode}-fit.png` });
+        if (output) { await page.locator('#toast').waitFor({ state: 'hidden' }); await page.screenshot({ path: `${output}/${width}-${mode}-fit.png` }); }
         await pane(page, 'generator');
       }
       await page.locator('#generatorPane .section').evaluateAll(sections => sections.forEach(section => section.classList.remove('collapsed')));

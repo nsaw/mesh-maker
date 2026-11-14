@@ -1,3 +1,4 @@
+import { mobilePane, toolbarAction } from './mobile-navigation.mjs';
 import { verifyEditorLifecycle, verifyPaneFocusAndNumericLinks, verifyMobileFirstUse } from './pane-regressions.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';

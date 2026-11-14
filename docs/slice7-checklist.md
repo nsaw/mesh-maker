@@ -3,40 +3,44 @@
 Start: 318526e. Rollback uses a reviewed revert, preserving other work.
 
 - [x] Isolate the worktree and read generator, preset and request boundaries.
-- [x] Repair seed permutations, Wavelet mapping and OpenSimplex kernel in TS and Python.
-- [x] Capture production-resolution migration fixtures after seed repair.
-- [x] Remove redundant classes and shape fields, preserving fixture surfaces.
-- [x] Add complete cellular distance search and serialized fields.
-- [ ] Add browser controls after Slice 6 integration.
-- [ ] Integrate the reviewed Slice 6 UI checkpoint.
-- [ ] Run finite local gates and normal commit hook.
+- [x] Repair Fisher-Yates Simplex, Wavelet8 and OpenSimplex kernels in TS and Python.
+- [x] Capture complete binary64 migration fixtures after seed repair.
+- [x] Remove redundant classes and fold shape fields without changing retained preset surfaces.
+- [x] Add complete cellular distance search, jitter and metric controls.
+- [x] Integrate reviewed Slice 6 checkpoint e2d9594 and its pane/camera rules.
+- [x] Integrate relative-plane relief and frozen original regression layouts from 109e268.
+- [x] Use controller failSync/acceptSync as the single synchronous/worker export authority.
+- [x] Advance share-link payload to 21 for changed generation semantics.
+- [ ] Integrate the pending near-tie precision checkpoint.
+- [ ] Finish bounded migration, GH and UI gates, then freeze with normal hooks.
+- [ ] Complete final source gates, native acceptance, independent review and publication.
 
-Kernel checkpoint: 3659938, captured before class substitution and curve folding.
-The worktree initially lacked generated Husky hooks. `npm run prepare` installed them;
-the followup checkpoint runs the normal hook. The seed/kernel fixture source is
-`318526e` plus Fisher-Yates Simplex, Wavelet8 and the radius-squared 0.5 OpenSimplex kernel.
-The gzip files contain complete row-major little-endian Float64 heights at resolution 400.
-Hashes in the manifest verify decompressed bytes. Shape migration must compare those
-heights, excluding the cellular fields whose site placement intentionally changes.
+Kernel capture source 3659938 precedes class substitution and curve folding.
+The gzip fixtures hold complete row-major little-endian binary64 production grids;
+the manifest records settings, dimensions and decompressed hashes. The migration
+gate preserves the retained scalar presets and uses independent complete-distance
+oracles for the intentionally changed Voronoi and Worley fields. Baseline capture
+uses `buildNoiseSurface(noiseSurfaceParams({...DEFAULTS,...presetState(name),
+seed:0,resolution:400}))`.
 
-- [ ] Root performs native Rhino regeneration, independent review and publication.
+The folded exponent factor is `(1+sharpness)*noiseExp`; peak and valley exponents
+absorb it. Valley floor absorbs the contrast ratio. Invert applies before the
+asymmetric exponents. Billow retains weighted absolute-value accumulation before
+its final mapping, matching removed Turbulence arithmetic.
 
-The native Shape component retains signed amplitude: z equals shaped noise times
-amplitude plus offset. The web normalizes the shaped grid into a stock-relative cut.
-Removing Contrast removes its common positive raw scale in native Shape; native
-signed values are not a web stock/backing certificate.
+The native Shape component keeps signed amplitude and offset, while the web maps
+normalized shape into a stock-relative cut. Removing the common positive Contrast
+scale from native Shape is intentional; native signed values are not a stock or
+backing certificate.
 
-Current gate issue: the repaired seed 13 has four strict local minima in the old
-starburst study, below the existing five-minimum assertion. Crossings, coverage and
-slope checks passed. No threshold or seed has been substituted.
-Seed-repair review finding: the starburst minimum-count gate required at least five
-sharp dips, each more than 0.03 below its cardinal-neighbor mean. Seed 13 now has
-276 strict cardinal basins and four sharp dips. The gate now independently requires
-at least five basins and retains the exact sharp-dip ceiling of 1200. Flat and dense
-checkerboard negative controls fail those respective predicates; smooth bowls pass
-without requiring sharp dips. Coverage, crossing and slope gates are unchanged.
-The repaired seed intentionally changes relief warp and texture. No seed was tuned.
+The previously approved basin predicate separation preserves its unchanged
+sharp-dip ceiling, independent strict-basin lower bound and flat/dense/smooth
+controls. Coverage, crossing, slope and junction limits retain their assertions.
+The repaired seed intentionally changes relief warp and suppression; frozen bb9
+binary64 site layouts retain the actual original geometry counterexamples instead
+of substituting new seeds or coordinates.
 
-Fixture capture at 3659938 uses `buildNoiseSurface(noiseSurfaceParams({...DEFAULTS,
-...presetState(name), seed: 0, resolution: 400}))` for every scalar preset. The
-manifest records all request fields, dimensions and decompressed byte hashes.
+Simplex `describeKernel()` returns copied, deeply frozen permutation and gradient
+data. Its implementation tag is `meshcraft-simplex2-fisher-yates-mulberry32-v1`.
+Downstream query identities must include the changed kernel identity. This metadata
+API does not change sampling. Final native and browser acceptance remain pending.

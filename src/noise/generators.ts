@@ -4,6 +4,13 @@ import { VoronoiReliefGen } from './voronoi-relief';
 
 // ── Base noise generators ────────────────────────────────────────────
 
+export const SIMPLEX_KERNEL_IMPLEMENTATION = 'meshcraft-simplex2-fisher-yates-mulberry32-v1';
+export interface SimplexKernelDescription {
+  readonly implementation: typeof SIMPLEX_KERNEL_IMPLEMENTATION;
+  readonly perm: readonly number[];
+  readonly grad2: readonly (readonly [number, number])[];
+}
+
 export class SimplexNoiseGen implements NoiseGenerator {
   private grad3: number[][];
   private perm: number[];
@@ -18,6 +25,15 @@ export class SimplexNoiseGen implements NoiseGenerator {
     }
     this.perm = [];
     for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+  }
+
+  /** Copied immutable runtime coefficients for independent warp certification. */
+  describeKernel(): SimplexKernelDescription {
+    return Object.freeze({
+      implementation: SIMPLEX_KERNEL_IMPLEMENTATION,
+      perm: Object.freeze([...this.perm]),
+      grad2: Object.freeze(this.grad3.map(g => Object.freeze([g[0], g[1]] as const))),
+    });
   }
 
   private _dot(g: number[], x: number, y: number): number { return g[0] * x + g[1] * y; }

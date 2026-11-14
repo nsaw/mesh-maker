@@ -228,6 +228,21 @@ for (const field of ['positions', 'wire'] as const) {
   assert.equal(controller.exportBlock(changed), NOISE_PENDING, 'an interrupted full export never certifies a preview');
   controller.cancel();
 }
+// Synchronous failure retires outstanding waiters and blocks a prior completed source.
+{
+  const {controller,workers}=fakeController();
+  controller.acceptSync(params,scalar);
+  controller.failSync(params,'Synchronous sampler failure');
+  assert.match(controller.exportBlock(params)??'',/Synchronous sampler failure/);
+  assert(controller.failed);
+  const pending=controller.start(changed,'full');
+  controller.failSync(changed,'Replacement failed');
+  refused(await pending); assert(workers[0].terminated);
+  workers[0].succeed();
+  assert.match(controller.exportBlock(changed)??'',/Replacement failed/);
+  controller.acceptSync(changed,scalar);
+  assert.equal(controller.exportBlock(changed),null);
+}
 // Synchronous consumers must refuse a stale generated source too.
 Object.assign(STATE, DEFAULTS, { resolution: 8 }); generateNoiseMesh();
 STATE.seed++;
