@@ -66,7 +66,7 @@ independent of the native thumb string, which Chromium can serialize with fewer 
 the actual source in their presentation bounds, remain disabled and expose no reset/edit action.
 Do not add per-mode precision exceptions. SBP reset targets come from initial settings,
 stock-derived clearances or the selected material profile, never from the current edited values.
-Safe/Home Z ranges share the same gap as their input handlers. A constrained reset takes the nearest
+Safe/Home Z ranges share continuous gap bounds with their input handlers. Only derived endpoints within IEEE slack of a short decimal lose arithmetic noise; entered values keep their digits. A constrained reset takes the nearest
 legal value within that range and preserves the other clearance. Dimension labels must wrap their
 value/reset targets within the sidebar; test pointer hits before actions that might auto-scroll.
 

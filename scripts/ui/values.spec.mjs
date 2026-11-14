@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { verifyCameraResets, verifyCountDomains, verifyCoupledClearances, verifyDimensionResetLayout, verifyNumericLinks, verifyOffStepDrapeDefaults, verifyProgrammaticRangeSync, verifySbpDefaults, verifySmallMasterRanges, verifySourceOwnership } from './reset-regressions.mjs';
+import { verifyExactClearances, verifyCameraResets, verifyCountDomains, verifyCoupledClearances, verifyDimensionResetLayout, verifyNumericLinks, verifyOffStepDrapeDefaults, verifyProgrammaticRangeSync, verifySbpDefaults, verifySmallMasterRanges, verifySourceOwnership } from './reset-regressions.mjs';
 
 let server;
 let browser;
@@ -14,7 +14,7 @@ try {
     origin = `http://127.0.0.1:${address.port}`;
   }
   browser = await chromium.launch();
-  const cases = [verifyNumericLinks, verifySourceOwnership, verifyCountDomains, verifySbpDefaults, verifyCameraResets, verifyCoupledClearances, verifyOffStepDrapeDefaults, verifyProgrammaticRangeSync, verifySmallMasterRanges].map(verify => [verify, 1440, 900]);
+  const cases = [verifyExactClearances, verifyNumericLinks, verifySourceOwnership, verifyCountDomains, verifySbpDefaults, verifyCameraResets, verifyCoupledClearances, verifyOffStepDrapeDefaults, verifyProgrammaticRangeSync, verifySmallMasterRanges].map(verify => [verify, 1440, 900]);
   cases.push(...[[1440, 900], [834, 1112], [390, 664]].map(([width, height]) => [verifyDimensionResetLayout, width, height]));
   for (const [verify, width, height] of cases) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });

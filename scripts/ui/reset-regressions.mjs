@@ -584,3 +584,83 @@ export async function verifyNumericLinks(page) {
   await page.waitForSelector('#selPreset');
   assert.equal(await assertSerializedRange(page, 'frequency', 0.1), exact);
 }
+
+/** Continuous clearance edits reach both the real worker configuration and emitted motion text. */
+export async function verifyExactClearances(page) {
+  await page.locator('.format-btn[data-fmt="sbp"]').click();
+  const edit = async (key, value) => {
+    await page.locator(`#val_${key}`).click();
+    await page.locator(`#val_${key} .val-edit`).fill(String(value));
+    await page.locator(`#val_${key} .val-edit`).press('Enter');
+  };
+  const coherent = async (key, expected) => {
+    assert.equal(Number(await input(page, key).getAttribute('data-value')), expected, `${key} model retains the continuous request`);
+    assert.equal(Number(await input(page, key).inputValue()), expected, `${key} native value matches model`);
+    assert.equal(Number(await page.locator(`#val_${key}`).textContent()), expected, `${key} label matches model`);
+  };
+  await edit('sbpSafeZ', 1.1); await edit('sbpHomeZ', 2.1);
+  await coherent('sbpSafeZ', 1.1); await coherent('sbpHomeZ', 2.1);
+  process.stdout.write('PASS nominal clearance baseline\n');
+  await edit('sbpSafeZ', 0.5); await edit('sbpHomeZ', 1.4); await edit('sbpSafeZ', 1.3);
+  await coherent('sbpSafeZ', 1.3);
+  assert.equal(Number(await input(page, 'sbpSafeZ').getAttribute('max')), 1.3);
+  await input(page, 'sbpSafeZ').press('End'); await coherent('sbpSafeZ', 1.3);
+  await reset(page, 'sbpHomeZ').dispatchEvent('click'); await coherent('sbpHomeZ', 1.4);
+  assert.equal(await reset(page, 'sbpHomeZ').getAttribute('hidden'), '');
+  await edit('sbpHomeZ', 2.123456789123456);
+  assert.equal(Number(await input(page, 'sbpSafeZ').getAttribute('max')), 2.123456789123456 - 0.1, 'high-precision gap endpoints retain their digits');
+  await edit('sbpSafeZ', 1.1); await edit('sbpHomeZ', 2.1);
+
+  for (const [key, value] of [['sbpSafeZ', 1.125], ['sbpHomeZ', 2.125]]) {
+    await edit(key, value); await coherent(key, value);
+    await page.locator(`#val_${key}`).click();
+    await page.locator(`#val_${key} .val-edit`).press('Enter');
+    await coherent(key, value);
+    await input(page, key).press('ArrowUp'); await coherent(key, value + 0.1);
+    await input(page, key).press('ArrowDown'); await coherent(key, value);
+  }
+  assert.equal(Number(await input(page, 'sbpSafeZ').getAttribute('max')), 2.125 - 0.1);
+  assert.equal(Number(await input(page, 'sbpHomeZ').getAttribute('min')), 1.125 + 0.1);
+  await edit('sbpSafeZ', 1.325);
+  await reset(page, 'sbpHomeZ').click();
+  await coherent('sbpHomeZ', 1.325 + 0.1);
+  await coherent('sbpSafeZ', 1.325);
+  assert.equal(await reset(page, 'sbpHomeZ').getAttribute('hidden'), '');
+  await edit('baseThickness', 1.5);
+  await edit('sbpSafeZ', 0.5); await edit('sbpHomeZ', 1.225);
+  await reset(page, 'sbpSafeZ').click();
+  await coherent('sbpSafeZ', 1.225 - 0.1);
+  await coherent('sbpHomeZ', 1.225);
+  assert.equal(await reset(page, 'sbpSafeZ').getAttribute('hidden'), '');
+
+  // A real small authored surface keeps the export fast while exercising the production worker/writer.
+  const heights = Buffer.alloc(9 * 8);
+  for (let index = 0; index < 9; index++) heights.writeDoubleLE(index === 4 ? 0.5 : 0.75, index * 8);
+  const header = Buffer.from(JSON.stringify({ format: 'meshcraft-relief', version: 1, units: 'in', cols: 3, rows: 3,
+    width: 1, height: 1, stock: 0.75, backing: 0.5, dtype: 'float64', rowOrder: 'top-down',
+    heightOrigin: 'panel-back', triangulation: 'tr-bl', mask: false, sha256: { heights: createHash('sha256').update(heights).digest('hex') } }));
+  const start = Math.ceil((12 + header.length) / 8) * 8, buffer = Buffer.alloc(start + heights.length);
+  buffer.write('MCRELIEF'); buffer.writeUInt32LE(header.length, 8); header.copy(buffer, 12); heights.copy(buffer, start);
+  await page.locator('#depthMapInput').setInputFiles({ name: 'clearance-proof.mcrelief', mimeType: 'application/octet-stream', buffer });
+  await page.waitForFunction(() => document.body.classList.contains('mode-depthmap') && document.getElementById('sl_meshX').disabled);
+  await edit('sbpHomeZ', 2.125); await edit('sbpSafeZ', 1.125);
+  // Observe the actual message while forwarding it unchanged. Downloaded JZ/J3 lines prove emission.
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args) {
+      if (args[0]?.config) document.documentElement.dataset.testSbpConfig = JSON.stringify(args[0].config);
+      return post.apply(this, args);
+    };
+  });
+  const pending = page.waitForEvent('download', { timeout: 60000 });
+  await page.locator('#btnExport').click();
+  const download = await pending;
+  assert.equal(await download.failure(), null);
+  const chunks = []; for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  const sbp = Buffer.concat(chunks).toString();
+  const config = JSON.parse(await page.evaluate(() => document.documentElement.dataset.testSbpConfig));
+  assert.equal(config.safeZ, 1.125); assert.equal(config.homeZ, 2.125);
+  assert.match(sbp, /^J3,[-\d.]+,[-\d.]+,1\.125000$/m);
+  assert.match(sbp, /^J3,0\.000000,0\.000000,2\.125000$/m);
+  await coherent('sbpSafeZ', 1.125); await coherent('sbpHomeZ', 2.125);
+}
