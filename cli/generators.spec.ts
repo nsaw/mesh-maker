@@ -43,7 +43,12 @@ for (const seed of [7, -47, 218]) {
   // Both sides of the triangle branch and skew-cell boundaries, bisected toward zero gap.
   for (let i = -100; i <= 100; i++) for (let step = 40; step <= 50; step++) {
     const t = i / 19, e = 2 ** -step;
-    jump = Math.max(jump, Math.abs(gen.noise(t - e, t + e) - gen.noise(t + e, t - e)));
+    const f = (Math.sqrt(3) - 1) / 2;
+    const boundaryX = (3 - f * t) / (1 + f);
+    jump = Math.max(jump,
+      Math.abs(gen.noise(t - e, t + e) - gen.noise(t + e, t - e)),
+      Math.abs(gen.noise(boundaryX - e, t) - gen.noise(boundaryX + e, t)),
+      Math.abs(gen.noise(t, boundaryX - e) - gen.noise(t, boundaryX + e)));
   }
 }
 assert(min >= -1.05 && max <= 1.05 && max > .95 && min < -.95, `range ${min}, ${max}`);
