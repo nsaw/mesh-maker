@@ -1,15 +1,17 @@
+import { setViewMode } from './toolbar';
+import { triggerDownload } from './export';
 import { captureExportSource } from './export-surface';
 import { syncRange } from './slider-utils';
 import { STATE, type MeshState } from './state';
 import { NOISE_SURFACE_KEYS } from './noise/surface';
 import { noiseGeneration } from './noise/controller';
 import { ensureFullNoiseSurface, generateMesh, debouncedGenerate } from './mesh';
-import { ReliefEditor, PLACEMENT_KEYS } from './relief-editor';
+import { ReliefEditor } from './relief-editor';
 import { ReliefEditorJobs } from './relief-editor-jobs';
 import { encodeReliefProject, type ReliefProjectParams } from './relief-project';
 import { showToast } from './toast';
-import { renderViewport } from './render';
-import { buildSidebar } from './ui';
+import { buildSidebar, lockedDimensionPatch, syncDepthCaps, syncReliefControls } from './ui';
+import { syncSbpSafeZIfStockMoved } from './sbp-export';
 
 export const reliefEditor = new ReliefEditor(new ReliefEditorJobs());
 export let selectedCell: number | null = null;
@@ -42,11 +44,16 @@ export function changeReliefParams(patch: Partial<ReliefProjectParams>): boolean
   if (!editorIsActive()) return false;
   const filtered = Object.fromEntries(Object.entries(patch).filter(([key]) => NOISE_SURFACE_KEYS.some(candidate => candidate === key) && key !== 'reliefSites' && key !== 'reliefRevision')) as Partial<ReliefProjectParams>;
   if (!Object.keys(filtered).length) return false;
+  const entries = Object.entries(filtered);
+  if (entries.length === 1 && typeof entries[0][1] === 'number') {
+    const fitted = lockedDimensionPatch(entries[0][0], entries[0][1]);
+    if (fitted) Object.assign(filtered, fitted);
+  }
   patch = filtered;
-  if (Object.keys(patch).some(key => PLACEMENT_KEYS.has(key as keyof ReliefProjectParams))) reliefEditor.stage(patch);
-  else reliefEditor.updateParams(patch);
+  reliefEditor.updateParams(patch);
   return true;
 }
+export function reliefPreviewParams(): ReliefProjectParams | null { return editorIsActive() ? reliefEditor.pendingParams() : null; }
 export function reliefControlValue(key: string): MeshState[keyof MeshState] | undefined {
   if (!editorIsActive()) return undefined;
   return reliefEditor.pendingValue(key as keyof ReliefProjectParams);
@@ -71,9 +78,7 @@ async function freeze(): Promise<void> {
     if (refusal) throw new Error(refusal);
     const source = noiseGeneration.completedReliefSource();
     if (!source || STATE.mode !== 'noise' || STATE.noiseType !== 'voronoi-relief') throw new Error('Generate a procedural relief before freezing cells.');
-    reliefEditor.freeze(source); STATE.viewMode = 'plan';
-    document.querySelectorAll<HTMLElement>('.view-btn').forEach(button => button.classList.toggle('active', button.dataset.view === 'plan'));
-    buildSidebar(); renderViewport();
+    reliefEditor.freeze(source); buildSidebar(); setViewMode('plan');
   } catch (error: unknown) { report(error); }
 }
 function button(id: string, label: string, action: () => void): HTMLButtonElement {
@@ -91,7 +96,7 @@ export function buildCellEditor(): HTMLElement {
   const controls = document.createElement('div'); controls.className = 'cell-editor-actions';
   controls.append(button('btnFreezeCells', 'Freeze and edit', () => { void freeze(); }));
   for (const tool of ['move', 'add', 'erase'] as const) controls.append(button(`cellTool_${tool}`, tool, () => {
-    cellTool = tool; STATE.viewMode = 'plan'; renderViewport(); syncCellEditor();
+    cellTool = tool; setViewMode('plan'); syncCellEditor();
   }));
   controls.append(button('btnCellUndo', 'Undo', () => reliefEditor.undo()), button('btnCellRedo', 'Redo', () => reliefEditor.redo()),
     button('btnCellRelax', 'Relax once', () => { void reliefEditor.relax().catch(report); }),
@@ -105,7 +110,8 @@ export function buildCellEditor(): HTMLElement {
       const project = reliefEditor.current;
       if (!project || selectedCell === null) return;
       const i = project.sites.ids.indexOf(selectedCell), v = Number(input.value);
-      try { reliefEditor.edit({kind: 'move', id: selectedCell, x: axis === 'X' ? v : project.sites.xy[i * 2], y: axis === 'Y' ? v : project.sites.xy[i * 2 + 1]}); }
+      try {
+        if (!input.value.trim() || !Number.isFinite(v)) throw new Error('Enter a finite cell coordinate.'); reliefEditor.edit({kind: 'move', id: selectedCell, x: axis === 'X' ? v : project.sites.xy[i * 2], y: axis === 'Y' ? v : project.sites.xy[i * 2 + 1]}); }
       catch (error: unknown) { report(error); syncCellEditor(); }
     }); label.append(input); selected.append(label);
   }
@@ -126,18 +132,20 @@ export function buildCellEditor(): HTMLElement {
     })().catch(report);
   });
   files.append(button('btnSaveProject', 'Save project', saveProject), button('btnOpenProject', 'Open project', () => input.click()), input);
-  const scope = document.createElement('p'); scope.className = 'profile-note'; scope.textContent = 'Exact procedural relief only. Images, relief masters and Drape assets are not saved. Layout controls wait for Apply layout. Cell edits can change heights across the board.';
+  const scope = document.createElement('p'); scope.className = 'profile-note'; scope.textContent = 'Exact procedural relief only. Images, relief masters and Drape assets are not saved. Layout controls wait for Apply layout. Cell edits can change heights across the board. Plan keys: Page Up/Down selects, arrows move, Delete erases. Enter adds at the centre with Add selected.';
   const graph = document.createElement('p'); graph.id = 'cellGraphStatus'; graph.className = 'profile-note'; graph.setAttribute('role', 'status');
   body.append(status, controls, selected, files, scope, graph); section.append(header, body);
   requestAnimationFrame(syncCellEditor); return section;
 }
 function saveProject(): void {
   try {
-    const save = reliefEditor.save(), blob = new Blob([save.text], {type: 'application/json'}), url = URL.createObjectURL(blob);
-    try { const link = document.createElement('a'); link.href = url; link.download = `${STATE.filename}.mcproject`; link.click(); reliefEditor.markSaved(save); if (reliefEditor.hasPending) showToast('Saved the applied relief. Pending layout changes are not in this file.', 6000); }
-    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    const save = reliefEditor.save();
+    triggerDownload(new Blob([save.text], {type: 'application/json'}), `${STATE.filename}.mcproject`);
+    reliefEditor.markSaved(save);
+    if (reliefEditor.hasPending) showToast('Saved the applied relief. Pending layout changes are not in this file.', 6000);
   } catch (error: unknown) { report(error); }
 }
+
 export function syncCellEditor(): void {
   const project = reliefEditor.current, active = editorIsActive();
   if (active && project) {
@@ -146,9 +154,12 @@ export function syncCellEditor(): void {
       if (key === 'reliefSites' || key === 'reliefRevision') continue;
       const control = document.getElementById(`sl_${key}`);
       const value = settings[key];
-      if (control instanceof HTMLInputElement && control.type === 'range' && typeof value === 'number') syncRange(control, value);
+      if (control instanceof HTMLInputElement && control.type === 'range' && typeof value === 'number') syncRange(control, value, key === 'baseThickness' ? {min: Math.min(0.25, value)} : {});
+      else if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = typeof value === 'boolean' ? value : Number(value) > 0.5;
       else if (control instanceof HTMLSelectElement) control.value = String(value);
     }
+    const watertight = document.getElementById('chkWatertight') as HTMLInputElement | null; if (watertight) watertight.checked = settings.watertight;
+    const seed = document.getElementById('seedInput') as HTMLInputElement | null; if (seed) seed.value = String(settings.seed);
     const algorithm = document.getElementById('selNoiseType') as HTMLSelectElement | null; if (algorithm) algorithm.value = settings.noiseType;
   }
   const status = document.getElementById('cellEditorStatus');
@@ -184,6 +195,7 @@ export function setupCellEditor(): void {
         const preset = document.getElementById('selPreset') as HTMLSelectElement | null; if (preset) preset.value = '';
         document.querySelector('.preset-pill.active[data-profile]')?.classList.remove('active');
         restoreReliefDocument();
+        syncSbpSafeZIfStockMoved();
         if (reliefEditor.gesturing) {
           if (!generatingGesture) noiseGeneration.beginGesture();
           generatingGesture = true; debouncedGenerate('reliefRevision', 'preview');
@@ -191,6 +203,7 @@ export function setupCellEditor(): void {
       }
     }
     if (!reliefEditor.gesturing && generatingGesture) { generatingGesture = false; generateMesh(); }
+    if (editorIsActive()) { syncDepthCaps(); syncReliefControls(); }
     syncCellEditor(); editorChanged();
   };
   noiseGeneration.subscribeFullRelief(source => {

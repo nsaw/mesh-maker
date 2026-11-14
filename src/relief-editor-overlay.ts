@@ -66,7 +66,6 @@ export function setupCellOverlay(): void {
   canvas = document.getElementById('cellOverlay') as HTMLCanvasElement;
   setCellGraphListener(drawCellOverlay);
   noiseGeneration.subscribeFullRelief(() => { if (STATE.viewMode === 'plan' && editorIsActive()) void requestCellGraph(); });
-  document.querySelector('[data-view="plan"]')?.addEventListener('click', () => { if (editorIsActive()) void requestCellGraph(); });
   setPlanProjectionListener(drawCellOverlay); setEditorChangeListener(drawCellOverlay);
   const pointers = new Set<number>();
   let blocked = false;
@@ -131,9 +130,10 @@ export function setupCellOverlay(): void {
     try {
       if (event.key === 'Escape') { event.preventDefault(); cancel(); return; }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) reliefEditor.redo(); else reliefEditor.undo(); return; }
-      if (event.key === 'Tab' && project.sites.ids.length) {
-        const index = selectedCell === null ? -1 : project.sites.ids.indexOf(selectedCell);
-        event.preventDefault(); selectCell(project.sites.ids[(index + (event.shiftKey ? -1 : 1) + project.sites.ids.length) % project.sites.ids.length]); return;
+      if (['PageDown', 'PageUp', 'Home', 'End'].includes(event.key) && project.sites.ids.length) {
+        const count = project.sites.ids.length, index = selectedCell === null ? -1 : project.sites.ids.indexOf(selectedCell);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : index < 0 ? event.key === 'PageUp' ? count - 1 : 0 : (index + (event.key === 'PageUp' ? -1 : 1) + count) % count;
+        event.preventDefault(); selectCell(project.sites.ids[next]); return;
       }
       if (event.key === 'Enter' && cellTool === 'add') { event.preventDefault(); reliefEditor.edit({kind: 'add', x: project.params.meshX / 2, y: project.params.meshY / 2}); selectCell(reliefEditor.current!.sites.ids.at(-1)!); return; }
       const index = selectedCell === null ? -1 : project.sites.ids.indexOf(selectedCell);

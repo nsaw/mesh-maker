@@ -1,3 +1,4 @@
+import { clampCutDepth } from './carve-limits';
 import { captureReliefSourceProject, copyReliefProject, parseReliefProject, ReliefProjectHistory, MAX_PROJECT_BYTES, type ReliefProject, type ReliefProjectParams, type ProjectSave } from './relief-project';
 import { RELIEF_PLACEMENT_KEYS, describeReliefQuery, sampleReliefParamsFromState } from './noise/voronoi-relief';
 import { editReliefSite } from './noise/relief-sites';
@@ -6,6 +7,7 @@ import type { NoiseSurface } from './noise/surface';
 export const PLACEMENT_KEYS = new Set<keyof ReliefProjectParams>(['noiseType', ...RELIEF_PLACEMENT_KEYS]);
 export function projectWithParams(project: ReliefProject, patch: Partial<ReliefProjectParams>): ReliefProject {
   const params = {...project.params, ...patch};
+  params.amplitude = clampCutDepth(params.amplitude, params.baseThickness);
   const rows = Math.max(4, Math.round(params.resolution * params.meshY / params.meshX));
   const query = describeReliefQuery(sampleReliefParamsFromState(params.resolution, rows, params.meshX, params.meshY, params.seed, params));
   return copyReliefProject({...project, params, query});
@@ -44,12 +46,17 @@ export class ReliefEditor {
   }
   stage(patch: Partial<ReliefProjectParams>): void {
     if (!this.history) return;
-    this.history.stage(patch); this.changed();
+    const before = this.history.current.params, preview = {...before, ...this.history.pending, ...patch};
+    preview.amplitude = clampCutDepth(preview.amplitude, preview.baseThickness);
+    this.history.stage(Object.fromEntries(Object.entries(preview).filter(([key, value]) => !Object.is(value, before[key as keyof ReliefProjectParams]))), true); this.changed();
   }
   pendingParams(): ReliefProjectParams | null { return this.history ? {...this.history.current.params, ...this.history.pending} : null; }
   discardPending(): void { this.history?.stage({}, true); this.changed(); }
   updateParams(patch: Partial<ReliefProjectParams>): void {
     if (!this.history) return;
+    const preview = this.pendingParams()!;
+    const placementChanged = Object.entries(patch).some(([key, value]) => PLACEMENT_KEYS.has(key as keyof ReliefProjectParams) && !Object.is(value, preview[key as keyof ReliefProjectParams]));
+    if (this.hasPending || placementChanged) { this.stage(patch); return; }
     const candidate = projectWithParams(this.history.current, patch);
     if (this.gesture) this.history.updateGesture(candidate); else this.history.replace(candidate);
     this.changed();

@@ -1,4 +1,5 @@
-import { applyCellLayout, reliefEditor, restoreReliefDocument } from './relief-editor-ui';
+import { requestCellGraph } from './relief-cell-graph';
+import { applyCellLayout, changeReliefParams, reliefEditor, restoreReliefDocument } from './relief-editor-ui';
 import { revealSceneForFit } from './mobile-layout';
 import { showSidebarPane } from './sidebar-state';
 import { updateEffectiveOffsetDisplay } from './sbp-export';
@@ -70,10 +71,7 @@ export function setupTabs(): void {
   // View mode buttons
   document.querySelectorAll('.view-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      STATE.viewMode = (btn as HTMLElement).dataset.view as typeof STATE.viewMode;
-      renderViewport();
+      setViewMode((btn as HTMLElement).dataset.view as typeof STATE.viewMode);
     });
   });
 
@@ -87,6 +85,13 @@ export function setupTabs(): void {
       updateStats();
     });
   });
+}
+
+export function setViewMode(mode: typeof STATE.viewMode): void {
+  STATE.viewMode = mode;
+  document.querySelectorAll<HTMLElement>('.view-btn').forEach(button => button.classList.toggle('active', button.dataset.view === mode));
+  renderViewport();
+  if (mode === 'plan' && STATE.mode === 'noise' && STATE.noiseType === 'voronoi-relief') void requestCellGraph();
 }
 
 /** Show/hide export-bar controls and sidebar SBP section based on current format */
@@ -129,7 +134,11 @@ export function setupToolbar(): void {
   });
   // Watertight feeds generation (stock floor and the 0.01 in surface floor), so regenerate:
   // re-rendering alone could export a watertight mesh built without its floor.
-  document.getElementById('chkWatertight')!.addEventListener('change', e => { STATE.watertight = (e.target as HTMLInputElement).checked; generateMesh(); });
+  document.getElementById('chkWatertight')!.addEventListener('change', e => {
+    const watertight = (e.target as HTMLInputElement).checked;
+    if (changeReliefParams({watertight})) return;
+    STATE.watertight = watertight; generateMesh();
+  });
   document.getElementById('chkBinary')!.addEventListener('change', e => { STATE.binary = (e.target as HTMLInputElement).checked; updateStats(); });
   document.getElementById('chk3dmPointCloud')!.addEventListener('change', e => { STATE.export3dmAsPointCloud = (e.target as HTMLInputElement).checked; });
 

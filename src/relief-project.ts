@@ -1,3 +1,4 @@
+import { clampCutDepth } from './carve-limits';
 import { CURRENT_PAYLOAD_VERSION, DEFAULTS } from './state';
 import type { ReliefQueryDescription, ReliefSiteSet } from './types';
 import { buildNoiseSurface, NOISE_SURFACE_KEYS, noiseSurfaceParams, type NoiseSurface, type NoiseSurfaceParams } from './noise/surface';
@@ -12,7 +13,7 @@ const PARAM_KEYS = NOISE_SURFACE_KEYS.filter((key): key is keyof ReliefProjectPa
 type NumericKey = { [K in keyof ReliefProjectParams]: ReliefProjectParams[K] extends number ? K : never }[keyof ReliefProjectParams];
 const RANGES: Record<NumericKey, readonly [number, number, boolean?]> = {
   frequency: [0, 5], amplitude: [0, 2.6], noiseExp: [0.01, 16], peakExp: [0.01, 16], valleyExp: [0.01, 16], valleyFloor: [0, 1], offset: [-2, 2],
-  seed: [0, 0xffffffff, true], octaves: [1, 8, true], persistence: [0, 1], lacunarity: [0.1, 8], distortion: [0, 2], warpFreq: [0.02, 0.5], warpCurl: [0, 1],
+  seed: [-Number.MAX_VALUE, Number.MAX_VALUE], octaves: [1, 8, true], persistence: [0, 1], lacunarity: [0.1, 8], distortion: [0, 2], warpFreq: [0.02, 0.5], warpCurl: [0, 1],
   contrast: [0, 8], sharpness: [0, 8], gaborAngle: [0, 360], gaborBandwidth: [0.01, 8],
   reliefCellSize: [0.2, 6], reliefJitter: [0, 1], reliefRelaxIterations: [0, 2, true], reliefSeamDepth: [0.05, 1], reliefAnisotropy: [0, 2], reliefAnisotropyAngle: [0, 360],
   reliefAttractorX: [0, 1], reliefAttractorY: [0, 1], reliefAttractorRadius: [0.001, 4], reliefAttractorFalloff: [0.05, 8], reliefDensityStrength: [0, 2], reliefIntensityStrength: [0, 1],
@@ -54,9 +55,13 @@ function params(value: unknown): ReliefProjectParams {
     }
   }
   const result = out as ReliefProjectParams;
+  if (!Object.is(clampCutDepth(result.amplitude, result.baseThickness), result.amplitude)) throw new Error('Project cut depth exceeds its stock');
   const rows = Math.max(4, Math.round(result.resolution * result.meshY / result.meshX));
   if (rows * result.resolution > MAX_PROJECT_GRID_NODES) throw new Error('Project exceeds the supported generation grid');
   return Object.freeze(result);
+}
+export function validateReliefProjectParams(state: NoiseSurfaceParams): ReliefProjectParams {
+  return params(Object.fromEntries(PARAM_KEYS.map(key => [key, state[key]])));
 }
 function query(value: unknown): ReliefQueryDescription {
   const q = record(value, ['implementation', 'meshX', 'meshY', 'seed', 'metric', 'warp']);

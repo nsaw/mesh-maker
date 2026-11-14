@@ -12,6 +12,11 @@ import type { EditorInput, EditorOutput } from '../src/relief-editor-worker';
 
 const params = noiseSurfaceParams({...DEFAULTS, noiseType: 'voronoi-relief', meshX: 8, meshY: 6, resolution: 48, reliefCellSize: 2, distortion: 0, reliefRadialFociCount: 0});
 const surface = buildNoiseSurface(params), source = surface.reliefSource!;
+for (const seed of [-17, 0.125, Number.MAX_SAFE_INTEGER + 4]) {
+  const seeded = buildNoiseSurface({...params, seed}), frozen = captureReliefProject(seeded);
+  assert.equal(frozen.params.seed, seed, 'exact projects retain the actual finite input seed');
+  assert.deepEqual(buildNoiseSurface({...frozen.params, reliefSites: frozen.sites, reliefRevision: 7}).vertices, seeded.vertices);
+}
 const jobs: EditorJobs = {
   preflight: async project => { runEditorJob({kind: 'preflight', project}); },
   relax: async project => runEditorJob({kind: 'relax', project}),
@@ -38,6 +43,12 @@ assert.equal(editor.current!.sites.xy[0], Math.min(8, x + 0.2));
 editor.pin(id, true);
 const pinned = editor.current!.sites.xy.slice(0, 2);
 await editor.relax(); assert.deepEqual(editor.current!.sites.xy.slice(0, 2), pinned, 'explicit Worker relaxation respects the pin');
+const beforeStock = editor.current!;
+assert.doesNotThrow(() => editor.updateParams({baseThickness: 0.3}), 'lowering stock must couple cut depth before exact source validation'); assert.equal(editor.current!.params.amplitude, 0.3);
+editor.undo(); assert.deepEqual(editor.current, beforeStock);
+editor.stage({reliefAttractorMode: 'point'}); editor.updateParams({baseThickness: 0.3});
+assert.equal(editor.pendingParams()!.amplitude, 0.3); assert.deepEqual(editor.current, beforeStock);
+editor.undo(); editor.undo(); assert.equal(editor.hasPending, false);
 const beforeHandle = editor.current!;
 editor.beginGesture(); editor.moveHandle({reliefAttractorX: 0.2}); editor.moveHandle({reliefAttractorX: 0.3}); editor.commitGesture();
 assert.equal(editor.pendingValue('reliefAttractorX'), 0.3);
@@ -59,7 +70,8 @@ editor.stage({reliefCellSize: 1}); assert.equal(encodeReliefProject(editor.curre
 assert.equal(editor.hasPending, true); editor.discardPending();
 await editor.open(saved.text); assert.equal(encodeReliefProject(editor.current!), saved.text);
 const beforeBad = encodeReliefProject(editor.current!);
-for (const text of ['{', saved.text.replace('"version":1', '"version":2'), 'x'.repeat(1_000_001)]) {
+const invalidStock = JSON.parse(saved.text); invalidStock.params.baseThickness = 0.01;
+for (const text of ['{', JSON.stringify(invalidStock), saved.text.replace('"version":1', '"version":2'), 'x'.repeat(1_000_001)]) {
   await assert.rejects(editor.open(text)); assert.equal(encodeReliefProject(editor.current!), beforeBad);
 }
 let release: (() => void) | undefined;

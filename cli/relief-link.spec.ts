@@ -78,6 +78,8 @@ try {
   for (const malformed of [
     ...[CURRENT_PAYLOAD_VERSION + 1, -1, 'invalid', 1.5].map(_v => ({_v, noiseType: 'voronoi-relief', _sites: valid})),
     {_v: CURRENT_PAYLOAD_VERSION, noiseType: 'voronoi-relief', _sites: overlap},
+    {_v: CURRENT_PAYLOAD_VERSION, noiseType: 'voronoi-relief', frequency: -1, _sites: valid},
+    {_v: CURRENT_PAYLOAD_VERSION, noiseType: 'voronoi-relief', meshX: 1, meshY: 24, resolution: 1024, _sites: encodeReliefLink({xy: new Float64Array([0, 0, 1, 1]), ids: new Uint32Array([0, 1]), pinned: new Uint8Array(2), truncatedFrom: 0}, 1, 24)},
     {_v: CURRENT_PAYLOAD_VERSION, noiseType: 'simplex', _sites: valid},
     {_v: CURRENT_PAYLOAD_VERSION, mode: 'drape', noiseType: 'voronoi-relief', _sites: valid},
   ]) {

@@ -1,4 +1,5 @@
-import { buildCellEditor, beginReliefControlGesture, endReliefControlGesture, changeReliefParams, reliefControlValue, restoreReliefDocument } from './relief-editor-ui';
+import { clampCutDepth } from './carve-limits';
+import { buildCellEditor, beginReliefControlGesture, endReliefControlGesture, changeReliefParams, reliefPreviewParams, reliefControlValue, restoreReliefDocument } from './relief-editor-ui';
 import { syncMobilePanes } from './mobile-layout';
 import { noiseGeneration } from './noise/controller';
 import { numericDomain } from './numeric-domain';
@@ -398,32 +399,33 @@ function buildReliefSections(): HTMLElement[] {
 }
 
 /** Hide only controls whose values the sampler cannot currently use. Keep those values intact. */
-function syncReliefControls(): void {
+export function syncReliefControls(): void {
+  const settings = reliefPreviewParams() ?? STATE;
   const hide = (key: string, inert: boolean): void => {
     const input = document.getElementById(`sl_${key}`);
     const row = input?.closest<HTMLElement>('.control-row, .check-row');
     if (row) row.hidden = inert;
   };
-  hide('reliefDensityNoiseFreq', STATE.reliefDensityNoise === 0);
-  hide('reliefAnisotropyAngle', STATE.reliefAnisotropy === 0);
-  const mode = STATE.reliefAttractorMode;
+  hide('reliefDensityNoiseFreq', settings.reliefDensityNoise === 0);
+  hide('reliefAnisotropyAngle', settings.reliefAnisotropy === 0);
+  const mode = settings.reliefAttractorMode;
   hide('reliefAttractorX', mode === 'none' || mode === 'vertical');
   hide('reliefAttractorY', mode === 'none' || mode === 'horizontal');
   hide('reliefAttractorRadius', mode !== 'radial' && mode !== 'point');
   hide('reliefAttractorFalloff', mode === 'none');
-  const maskVaries = mode !== 'none' || STATE.reliefAttractorNoise > 0;
+  const maskVaries = mode !== 'none' || settings.reliefAttractorNoise > 0;
   hide('reliefTransitionSoftness', !maskVaries);
   hide('reliefIntensityStrength', !maskVaries);
-  hide('reliefAttractorNoiseFreq', STATE.reliefAttractorNoise === 0);
-  hide('reliefPillow', STATE.reliefInvertProfile > 0.5);
-  hide('reliefPillowCoverage', STATE.reliefPillow === 0 || STATE.reliefInvertProfile > 0.5);
+  hide('reliefAttractorNoiseFreq', settings.reliefAttractorNoise === 0);
+  hide('reliefPillow', settings.reliefInvertProfile > 0.5);
+  hide('reliefPillowCoverage', settings.reliefPillow === 0 || settings.reliefInvertProfile > 0.5);
   for (let index = 1; index <= 3; index++) {
-    hide(`reliefRadialFocus${index}X`, STATE.reliefRadialFociCount < index);
-    hide(`reliefRadialFocus${index}Y`, STATE.reliefRadialFociCount < index);
+    hide(`reliefRadialFocus${index}X`, settings.reliefRadialFociCount < index);
+    hide(`reliefRadialFocus${index}Y`, settings.reliefRadialFociCount < index);
   }
-  for (const key of ['reliefRadialStrength', 'reliefRadialFalloff', 'reliefRadialGrow', 'reliefRadialWarp', 'reliefRadialMode']) hide(key, STATE.reliefRadialFociCount === 0);
-  hide('reliefBaseAmplitude', STATE.reliefBaseMode === 'flat');
-  hide('reliefBaseFrequency', STATE.reliefBaseMode === 'flat' || STATE.reliefBaseAmplitude === 0);
+  for (const key of ['reliefRadialStrength', 'reliefRadialFalloff', 'reliefRadialGrow', 'reliefRadialWarp', 'reliefRadialMode']) hide(key, settings.reliefRadialFociCount === 0);
+  hide('reliefBaseAmplitude', settings.reliefBaseMode === 'flat');
+  hide('reliefBaseFrequency', settings.reliefBaseMode === 'flat' || settings.reliefBaseAmplitude === 0);
 }
 
 function buildPeakValleySection(): HTMLElement {
@@ -681,11 +683,14 @@ function buildViewControlsSection(): HTMLElement {
 /** Clamp the requested cut and keep the value, range and label in agreement. */
 export function syncDepthCaps(): void {
   const activeKey = STATE.mode === 'noise' ? 'amplitude' : STATE.mode === 'depthmap' && !STATE.reliefMaster ? 'dmHeightScale' : null;
+  const preview = reliefPreviewParams();
   for (const key of ['amplitude', 'dmHeightScale'] as const) {
-    const max = key === activeKey ? Math.min(MAX_CUT_DEPTH_IN, STATE.baseThickness) : MAX_CUT_DEPTH_IN;
-    if (key === activeKey) STATE[key] = Math.max(0, Math.min(max, STATE[key]));
+    if (key === activeKey) STATE[key] = clampCutDepth(STATE[key], STATE.baseThickness);
+    const stock = key === 'amplitude' && preview ? preview.baseThickness : STATE.baseThickness;
+    const max = key === activeKey ? Math.min(MAX_CUT_DEPTH_IN, stock) : MAX_CUT_DEPTH_IN;
+    const value = key === 'amplitude' && preview ? clampCutDepth(preview.amplitude, stock) : STATE[key];
     const input = document.querySelector<HTMLInputElement>(`input[data-key="${key}"]`);
-    if (input) syncRange(input, STATE[key], { max });
+    if (input) syncRange(input, value, { max });
   }
   refreshControlResets();
 }
@@ -761,10 +766,9 @@ function wireControls(): void {
       if (key.startsWith('relief')) syncReliefControls();
 
       // Aspect ratio lock
-      if (STATE.aspectLocked && STATE.depthMapAR && (key === 'meshX' || key === 'meshY')) {
-        const fitted = fitAspectToBed(STATE.depthMapAR, key === 'meshX' ? v : v * STATE.depthMapAR);
+      if (key === 'meshX' || key === 'meshY') {
+        const fitted = lockedDimensionPatch(key, v);
         if (fitted) Object.assign(STATE, fitted);
-        else { STATE.aspectLocked = false; showToast('Aspect lock is unavailable for this image within the dimension limits.'); }
         syncAspectLockButton();
       }
 
@@ -1053,6 +1057,17 @@ export function applyPendingFit(): boolean {
   pendingFit = null;
   fitSizes(w, h);
   return true;
+}
+
+/** Both the ordinary sliders and the manual document owner use this dimension coupling. */
+export function lockedDimensionPatch(key: string, value: number): {meshX: number; meshY: number} | null {
+  if (!STATE.aspectLocked || !STATE.depthMapAR || (key !== 'meshX' && key !== 'meshY')) return null;
+  const fitted = fitAspectToBed(STATE.depthMapAR, key === 'meshX' ? value : value * STATE.depthMapAR);
+  if (!fitted) {
+    STATE.aspectLocked = false; syncAspectLockButton();
+    showToast('Aspect lock is unavailable for this image within the dimension limits.');
+  }
+  return fitted;
 }
 
 /** Fit a locked image without changing its aspect, within both sliders' physical bounds. */

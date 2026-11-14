@@ -1,3 +1,5 @@
+import { validateReliefProjectParams } from './relief-project';
+import { noiseSurfaceParams } from './noise/surface';
 import { isFiniteNumeric, normalizeNumericValue, numericDomain } from './numeric-domain';
 import { decodeReliefLink, encodeReliefLink, MAX_RELIEF_LINK_BYTES } from './relief-link';
 import { MAX_CUT_DEPTH_IN, MAX_STOCK_THICKNESS_IN, MACHINE_TRAVEL_IN, type SbpStats } from './sbp/types';
@@ -693,6 +695,7 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
       try {
         if ((result.mode ?? DEFAULTS.mode) !== 'noise' || result.noiseType !== 'voronoi-relief') throw new Error('Cell links require Voronoi relief');
         result.reliefSites = decodeReliefLink(parsed._sites, result.meshX ?? DEFAULTS.meshX, result.meshY ?? DEFAULTS.meshY);
+        validateReliefProjectParams(noiseSurfaceParams({...DEFAULTS, ...result}));
         result.reliefRevision = 1;
       } catch {
         invalidCellLink = true;
