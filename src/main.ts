@@ -68,6 +68,6 @@ function init(): void {
 document.addEventListener('DOMContentLoaded', init);
 
 // Following another cell link in this tab must initialize its complete document too.
-window.addEventListener('hashchange', () => {
-  if (window.location.hash.startsWith('#c=')) window.location.reload();
+window.addEventListener('hashchange', event => {
+  if (new URL(event.oldURL).hash.startsWith('#c=') || window.location.hash.startsWith('#c=')) window.location.reload();
 });

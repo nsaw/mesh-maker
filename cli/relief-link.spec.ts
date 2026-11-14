@@ -76,6 +76,7 @@ try {
   assert.deepEqual(result.reliefSites?.pinned, STATE.reliefSites?.pinned);
   assert.equal(consumeInvalidCellLink(), false);
   for (const malformed of [
+    ...[CURRENT_PAYLOAD_VERSION + 1, -1, 'invalid', 1.5].map(_v => ({_v, noiseType: 'voronoi-relief', _sites: valid})),
     {_v: CURRENT_PAYLOAD_VERSION, noiseType: 'voronoi-relief', _sites: overlap},
     {_v: CURRENT_PAYLOAD_VERSION, noiseType: 'simplex', _sites: valid},
     {_v: CURRENT_PAYLOAD_VERSION, mode: 'drape', noiseType: 'voronoi-relief', _sites: valid},
