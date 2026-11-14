@@ -13,10 +13,12 @@
     "lint:fix": "eslint src/ cli/ --fix",
     "stl-to-sbp": "tsx cli/stl-to-sbp.ts",
     "test:relief": "tsx cli/voronoi-relief.spec.ts",
+    "test:relief-junction-mutants": "python3 scripts/test-relief-junction-mutants.py",
     "test:presets": "tsx cli/presets.spec.ts",
     "test:presets:geometry": "tsx cli/presets.spec.ts --geometry",
     "test:presets:export": "tsx cli/presets.spec.ts --export",
     "test:gh-parity": "tsx cli/grasshopper-parity.spec.ts",
+    "test:gh-site-grid": "python3 scripts/test-gh-site-grid.py",
     "test:drape": "tsx cli/drape.spec.ts",
     "test:drape-parity": "tsx cli/drape-parity.spec.ts",
     "test:depthmap": "tsx cli/depthmap.spec.ts",
@@ -35,7 +37,10 @@
     "test:ui-values": "node scripts/ui/values.spec.mjs",
     "test:ui-interruptions": "node scripts/ui/interruptions.spec.mjs",
     "test:fit-frame": "tsx cli/fit-frame.spec.ts",
-    "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs"
+    "test:mobile-layout": "node scripts/ui/mobile-layout.spec.mjs",
+    "test:relief-near-ties": "tsx cli/relief-near-ties.spec.ts",
+    "test:relief-near-ties-mutants": "python3 scripts/test-relief-near-ties-mutants.py",
+    "test:native-distance-consumers": "python3 scripts/test-native-distance-consumers.py"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
