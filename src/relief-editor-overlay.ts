@@ -1,5 +1,5 @@
 import { STATE } from './state';
-import { renderViewport, planToScreen, screenToPlan, setCameraFromState, setPlanProjectionListener } from './render';
+import { planToScreen, screenToPlan, setCameraFromState, setPlanProjectionListener } from './render';
 import { cellTool, editorIsActive, reliefEditor, selectedCell, selectCell, setEditorChangeListener, syncCellEditor } from './relief-editor-ui';
 import { showToast } from './toast';
 import type { ReliefProjectParams } from './relief-project';
@@ -133,5 +133,4 @@ export function setupCellOverlay(): void {
   });
   window.addEventListener('blur', cancel);
   document.querySelectorAll('.mode-tab, .view-btn').forEach(button => button.addEventListener('click', () => { cancel(); drawCellOverlay(); }));
-  renderViewport();
 }
