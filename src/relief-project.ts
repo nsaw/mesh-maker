@@ -11,9 +11,9 @@ export interface ReliefProject { params: ReliefProjectParams; sites: ReliefSiteS
 const PARAM_KEYS = NOISE_SURFACE_KEYS.filter((key): key is keyof ReliefProjectParams => key !== 'reliefSites' && key !== 'reliefRevision');
 type NumericKey = { [K in keyof ReliefProjectParams]: ReliefProjectParams[K] extends number ? K : never }[keyof ReliefProjectParams];
 const RANGES: Record<NumericKey, readonly [number, number, boolean?]> = {
-  frequency: [0, 5], amplitude: [0, 2.6], noiseExp: [0.01, 16], peakExp: [0.01, 16], valleyExp: [0.01, 16], valleyFloor: [0, 1], offset: [-2, 2],
-  seed: [0, 0xffffffff, true], octaves: [1, 8, true], persistence: [0, 1], lacunarity: [0.1, 8], distortion: [0, 2], warpFreq: [0.02, 0.5], warpCurl: [0, 1],
-  contrast: [0, 8], sharpness: [0, 8], gaborAngle: [0, 360], gaborBandwidth: [0.01, 8],
+  frequency: [0, 5], cellJitter: [0, 1], amplitude: [0, 2.6], peakExp: [0.01, 16], valleyExp: [0.01, 16], valleyFloor: [0, 1], offset: [-2, 2],
+  seed: [-Number.MAX_VALUE, Number.MAX_VALUE], octaves: [1, 8, true], persistence: [0, 1], lacunarity: [0.1, 8], distortion: [0, 2], warpFreq: [0.02, 0.5], warpCurl: [0, 1],
+  gaborAngle: [0, 360], gaborBandwidth: [0.01, 8],
   reliefCellSize: [0.2, 6], reliefJitter: [0, 1], reliefRelaxIterations: [0, 2, true], reliefSeamDepth: [0.05, 1], reliefAnisotropy: [0, 2], reliefAnisotropyAngle: [0, 360],
   reliefAttractorX: [0, 1], reliefAttractorY: [0, 1], reliefAttractorRadius: [0.001, 4], reliefAttractorFalloff: [0.05, 8], reliefDensityStrength: [0, 2], reliefIntensityStrength: [0, 1],
   reliefTransitionSoftness: [0, 1], reliefCellSizeGradient: [0, 2], reliefVoidStrength: [0, 1], reliefInvertProfile: [0, 1, true], reliefSeamSharpness: [0, 1],
@@ -23,7 +23,7 @@ const RANGES: Record<NumericKey, readonly [number, number, boolean?]> = {
   reliefRadialStrength: [0, 4], reliefRadialFalloff: [0.02, 0.6], reliefRadialGrow: [0, 2], reliefRadialWarp: [0, 1], meshX: [1, 36], meshY: [1, 24], resolution: [2, 1024, true], smoothRadiusIn: [0, 1], baseThickness: [0.01, 2.6],
 };
 const ENUMS: Record<string, readonly string[]> = {
-  noiseType: ['voronoi-relief'], reliefPolarity: ['domes', 'pockets'], reliefProfile: ['hemisphere', 'cosine', 'parabolic'],
+  noiseType: ['voronoi-relief'], cellMetric: ['euclidean', 'manhattan', 'chebyshev'], reliefPolarity: ['domes', 'pockets'], reliefProfile: ['hemisphere', 'cosine', 'parabolic'],
   reliefAttractorMode: ['none', 'vertical', 'horizontal', 'radial', 'point'], reliefBaseMode: ['flat', 'wave'], reliefRadialMode: ['rays', 'rings', 'spiral'],
 };
 function record(value: unknown, keys: readonly string[]): Record<string, unknown> {

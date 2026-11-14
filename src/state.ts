@@ -1,3 +1,4 @@
+import { isFiniteNumeric, normalizeNumericValue, numericDomain } from './numeric-domain';
 import { MAX_CUT_DEPTH_IN, MAX_STOCK_THICKNESS_IN, MACHINE_TRAVEL_IN, type SbpStats } from './sbp/types';
 import type { ReliefMaster } from './relief-master';
 import { CNC_PRESETS, PROFILES } from './noise/presets';
@@ -10,13 +11,15 @@ export interface MeshState extends DrapeSettings {
   viewMode: 'solid' | 'wireframe' | 'both' | 'points';
   exportFormat: 'stl' | 'obj' | '3dm' | 'heightmap' | 'sbp';
   // Noise params
-  noiseType: 'simplex' | 'perlin' | 'ridged' | 'fbm' | 'voronoi'
-    | 'value' | 'opensimplex2' | 'worley' | 'billow' | 'turbulence'
+  noiseType: 'simplex' | 'perlin' | 'ridged' | 'voronoi'
+    | 'value' | 'opensimplex2' | 'worley' | 'billow'
     | 'hybrid' | 'hetero' | 'domainwarp' | 'gabor' | 'wavelet'
     | 'voronoi-relief';
   frequency: number;
   amplitude: number;
-  noiseExp: number;
+  cellJitter: number;
+  cellMetric: 'euclidean' | 'manhattan' | 'chebyshev';
+  invert: boolean;
   peakExp: number;
   valleyExp: number;
   valleyFloor: number;
@@ -28,8 +31,6 @@ export interface MeshState extends DrapeSettings {
   distortion: number;
   warpFreq: number;
   warpCurl: number;
-  contrast: number;
-  sharpness: number;
   gaborAngle: number;
   gaborBandwidth: number;
   reliefSites: ReliefSiteSet | null;
@@ -172,9 +173,11 @@ export const DEFAULTS: MeshState = {
   noiseType: 'simplex',
   frequency: 0.1,
   amplitude: 0.50,
-  noiseExp: 0.5,
-  peakExp: 1.0,
-  valleyExp: 1.0,
+  cellJitter: 1,
+  cellMetric: 'euclidean',
+  invert: false,
+  peakExp: 0.5,
+  valleyExp: 0.5,
   valleyFloor: 0,
   offset: 0,
   seed: 0,
@@ -184,8 +187,6 @@ export const DEFAULTS: MeshState = {
   distortion: 0,
   warpFreq: 0.1,
   warpCurl: 0,
-  contrast: 1.0,
-  sharpness: 0,
   gaborAngle: 45,
   gaborBandwidth: 1.5,
   reliefSites: null,
@@ -302,11 +303,16 @@ export function reliefMasterActive(): boolean {
   return activeMaster() !== null;
 }
 
-/** Controls a relief master fixes: its size, stock and heights are the data, not settings. Grid
+/** Controls an imported Depth Map relief master fixes: its size, stock and heights are the data, not settings. Grid
  *  Resolution stays live because it only sets the preview density. */
 export const RELIEF_LOCKED_KEYS: ReadonlySet<string> = new Set([
   'meshX', 'meshY', 'baseThickness', 'dmHeightScale', 'dmOffset', 'dmBackgroundCutoff', 'dmSmoothRadiusIn',
 ]);
+
+/** Imported source data is immutable; live Drape controls remap their generated master. */
+export function controlIsReadOnly(key: string): boolean {
+  return STATE.mode === 'depthmap' && STATE.reliefMaster !== null && RELIEF_LOCKED_KEYS.has(key);
+}
 
 /** NOISE's own board, kept while another tab (DEPTH MAP, a relief master, DRAPE) takes over the size
  *  controls: it shares meshX, meshY, resolution and baseThickness with DEPTH MAP, so leaving NOISE
@@ -351,6 +357,7 @@ const ENUM_VALUES: {
   viewMode: Record<MeshState['viewMode'], true>;
   viewMaterial: Record<MeshState['viewMaterial'], true>;
   drapeWindMode: Record<DrapeWindMode, true>;
+  cellMetric: Record<MeshState['cellMetric'], true>;
   reliefPolarity: Record<ReliefPolarity, true>;
   reliefProfile: Record<ReliefProfile, true>;
   reliefAttractorMode: Record<ReliefAttractorMode, true>;
@@ -359,13 +366,14 @@ const ENUM_VALUES: {
 } = {
   mode: { noise: true, depthmap: true, drape: true },
   noiseType: {
-    simplex: true, perlin: true, ridged: true, fbm: true, voronoi: true, value: true, opensimplex2: true,
-    worley: true, billow: true, turbulence: true, hybrid: true, hetero: true, domainwarp: true,
+    simplex: true, perlin: true, ridged: true, voronoi: true, value: true, opensimplex2: true,
+    worley: true, billow: true, hybrid: true, hetero: true, domainwarp: true,
     gabor: true, wavelet: true, 'voronoi-relief': true,
   },
   viewMode: { solid: true, wireframe: true, both: true, points: true },
   viewMaterial: { elevation: true, neutral: true },
   drapeWindMode: { off: true, wind: true, pressure: true },
+  cellMetric: { euclidean: true, manhattan: true, chebyshev: true },
   reliefPolarity: { pockets: true, domes: true },
   reliefProfile: { hemisphere: true, cosine: true, parabolic: true },
   reliefAttractorMode: { none: true, vertical: true, horizontal: true, radial: true, point: true },
@@ -374,9 +382,9 @@ const ENUM_VALUES: {
 };
 
 const URL_SERIALIZABLE_KEYS: (keyof MeshState)[] = [
-  'mode', 'noiseType', 'frequency', 'amplitude', 'noiseExp', 'peakExp', 'valleyExp',
+  'mode', 'noiseType', 'frequency', 'amplitude', 'cellJitter', 'cellMetric', 'invert', 'peakExp', 'valleyExp',
   'valleyFloor', 'offset', 'seed', 'octaves', 'persistence', 'lacunarity', 'distortion',
-  'warpFreq', 'warpCurl', 'contrast', 'sharpness', 'gaborAngle', 'gaborBandwidth',
+  'warpFreq', 'warpCurl', 'gaborAngle', 'gaborBandwidth',
   'reliefCellSize', 'reliefJitter', 'reliefRelaxIterations', 'reliefPolarity', 'reliefProfile',
   'reliefSeamDepth', 'reliefAnisotropy', 'reliefAnisotropyAngle',
   'reliefAttractorMode', 'reliefAttractorX', 'reliefAttractorY', 'reliefAttractorRadius',
@@ -399,7 +407,7 @@ const URL_SERIALIZABLE_KEYS: (keyof MeshState)[] = [
 ];
 
 // Generation and preset semantics changed. Incompatible links reset explicitly.
-export const CURRENT_PAYLOAD_VERSION = 18;
+export const CURRENT_PAYLOAD_VERSION = 22;
 let outdatedLinkReset = false;
 
 /** Read and clear the reset notice from the latest deserialize operation. */
@@ -517,31 +525,27 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
 
     for (const key of URL_SERIALIZABLE_KEYS) {
       if (key in parsed) {
-        (result as Record<string, unknown>)[key] = parsed[key];
+        const value: unknown = parsed[key];
+        if (typeof DEFAULTS[key] === 'number' && !isFiniteNumeric(value)) continue;
+        (result as Record<string, unknown>)[key] = value;
       }
     }
     // Clamp untrusted numeric ranges from URL payloads. Sliders enforce these in the UI,
     // but payloads can come from any source (manual URL edit, third-party share). Without
     // these guards, a crafted link can spin the browser:
-    //   - reliefRelaxIterations: each pass scans every sample × every site (O(rows·cols·sites))
-    //   - reliefDensityStrength: multiplies the site count itself, then both Pass 1+2 scan all sites
+    //   - reliefRelaxIterations repeats relaxation over the bounded site population
+    //   - reliefDensityStrength increases candidate population before representative selection
     //
-    // Values arrive as `unknown` from JSON.parse — accept anything coercible to a finite
-    // number (including numeric strings like "1000" that a crafted payload could use to
-    // bypass a strict `typeof === 'number'` check) but discard non-finite junk so it falls
-    // back to the field's default rather than poisoning STATE.
-    const toFiniteNumber = (v: unknown): number | null => {
-      const n = typeof v === 'number' ? v : Number(v);
-      return Number.isFinite(n) ? n : null;
-    };
+    // The allowlist boundary admits only actual finite numbers for numeric STATE fields.
     const clampField = (key: keyof MeshState, lo: number, hi: number, integer = false): void => {
-      const n = toFiniteNumber(result[key]);
-      if (n === null) {
+      const n = result[key];
+      if (!isFiniteNumeric(n)) {
         delete (result as Record<string, unknown>)[key];
         return;
       }
-      const v = integer ? Math.floor(n) : n;
-      (result as Record<string, unknown>)[key] = Math.max(lo, Math.min(hi, v));
+      const domain = numericDomain(key);
+      const v = integer && !domain ? Math.floor(n) : n;
+      (result as Record<string, unknown>)[key] = normalizeNumericValue(v, lo, hi, domain);
     };
     // Validate untrusted enum strings — drop anything not in the allowed set so it falls
     // back to DEFAULTS instead of feeding a junk string into the sampler/UI.
@@ -560,6 +564,8 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
     };
     clampEnum('mode', ENUM_VALUES.mode);
     clampEnum('noiseType', ENUM_VALUES.noiseType);
+    clampEnum('cellMetric', ENUM_VALUES.cellMetric);
+    if ('cellJitter' in result) clampField('cellJitter', 0, 1);
     clampEnum('viewMode', ENUM_VALUES.viewMode);
     clampEnum('viewMaterial', ENUM_VALUES.viewMaterial);
     clampEnum('drapeWindMode', ENUM_VALUES.drapeWindMode);
@@ -570,10 +576,8 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
     clampEnum('reliefRadialMode', ENUM_VALUES.reliefRadialMode);
     clampEnum('activePreset', CNC_PRESETS, true);
     clampEnum('activeProfile', PROFILES, true);
-    // Booleans must be booleans: "false" is a truthy string, and an array or number would flow
-    // into watertight's floor logic the same way. watertight is the only boolean link key.
-    if ('watertight' in result && typeof result.watertight !== 'boolean') {
-      delete (result as Record<string, unknown>).watertight;
+    for (const key of ['watertight', 'invert'] as const) {
+      if (key in result && typeof result[key] !== 'boolean') delete result[key];
     }
     // distortion drives the relief space-warp amplitude AND the radius-field padding —
     // an unbounded payload value explodes the padded coarse-grid allocation.
@@ -623,7 +627,8 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
     // The board, to its sliders' ranges (a link with meshX 200 used to keep a 200 in board).
     if ('meshX' in result) clampField('meshX', 1, MACHINE_TRAVEL_IN.x);
     if ('meshY' in result) clampField('meshY', 1, MACHINE_TRAVEL_IN.y);
-    if ('resolution' in result) clampField('resolution', 16, 1024, true);
+    if ('resolution' in result) clampField('resolution', 16, 1024);
+    if ('octaves' in result) clampField('octaves', 1, 8);
     if ('baseThickness' in result) clampField('baseThickness', 0.25, MAX_STOCK_THICKNESS_IN);
     const stock = typeof result.baseThickness === 'number' ? result.baseThickness : DEFAULTS.baseThickness;
     // The shared stock belongs to the active mode. Keep other modes' requests when sharing a link.
@@ -636,8 +641,8 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
     if ('drapeStock' in result) clampField('drapeStock', DRAPE_STOCK_RANGE[0], DRAPE_STOCK_RANGE[1]);
     // On the sliders' grid too, so the labels show the exact carve (an off-grid width drifted on a label click).
     if ('drapeCarveWidth' in result) {
-      const n = toFiniteNumber(result.drapeCarveWidth);
-      if (n === null) delete (result as Record<string, unknown>).drapeCarveWidth;
+      const n = result.drapeCarveWidth;
+      if (!isFiniteNumeric(n)) delete (result as Record<string, unknown>).drapeCarveWidth;
       else (result as Record<string, unknown>).drapeCarveWidth = snapCarveWidth(n);
     }
     // Relief Depth must leave the minimum backing in the link's material (the slider is capped the same
@@ -659,7 +664,7 @@ export function deserializeConfig(input: URLSearchParams | Location | string): P
     // a crafted payload could pair a positive reliefRadialFociCount with NaN/Infinity in a
     // focus X/Y, which would propagate through sampleReliefParamsFromState → radialFoci →
     // the sampler's per-pixel metric and either zero the site count (flat render) or NaN-poison
-    // every output pixel. Clamping to [0, 1] (with non-finite values dropped by toFiniteNumber)
+    // every output pixel. Clamping to [0, 1] (with invalid numeric values dropped by the shared input boundary)
     // closes that path before the value reaches STATE.
     if ('reliefRadialFocus1X' in result) clampField('reliefRadialFocus1X', 0, 1);
     if ('reliefRadialFocus1Y' in result) clampField('reliefRadialFocus1Y', 0, 1);
