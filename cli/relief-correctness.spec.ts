@@ -1,7 +1,7 @@
 /** Physical relief contracts: site coverage, centroid quality, facets and resolution invariance. */
 import assert from 'node:assert/strict';
 import { DEFAULTS, STATE, CURRENT_PAYLOAD_VERSION, serializeConfig, deserializeConfig, consumeOutdatedLinkReset } from '../src/state';
-import { VoronoiReliefGen, sampleReliefParamsFromState, __sitesForTest } from '../src/noise/voronoi-relief';
+import { VoronoiReliefGen, sampleReliefParamsFromState, __sitesForTest, __siteCandidatesForTest } from '../src/noise/voronoi-relief';
 import { presetState } from '../src/noise/presets';
 import { SiteGrid } from '../src/noise/site-grid';
 import { generateNoiseMesh, generateDepthMapMesh } from '../src/mesh';
@@ -65,6 +65,106 @@ function areaCV(sites: Array<{x: number; y: number}>): number {
   process.stdout.write(`cap local minima ${minima}\n`);
   process.stdout.write(`cap coverage ${counts}; candidates ${result.truncatedFrom}; polar pinned ${pinned}\n`);
 }
+// All focal lattices are enumerated before capping, including the third nucleus.
+{
+  const p = {...params(), cellSize:0.4, relaxIterations:0, radialFoci:[{x:0.1,y:0.1},{x:0.9,y:0.9},{x:0.5,y:0.5}],
+    radialFalloff:0.6, radialStrength:0, radialGrow:0, radialWarp:0};
+  const sites = __sitesForTest(p, false), result = new VoronoiReliefGen(5).sampleGridResult(p);
+  assert.equal(sites.length,4096);
+  assert.equal(result.truncatedFrom,7183, 'all polar candidates count toward the notice');
+  // These nucleus coordinates come from the complete, pre-cap lattice at seed 5.
+  // The former early stop at 4096 omitted the third nucleus at candidate index 4143.
+  const nuclei = [[3.6159177702395247,2.4212861248673874],
+    [32.43079224319197,21.62399350638036],[17.98889805103373,11.968276990577579]];
+  const nucleusIndices = nuclei.map(([x,y]) => sites.findIndex(s => s.x === x && s.y === y));
+  assert(nucleusIndices.every(i => i >= 0), `retained focal nuclei ${nucleusIndices}`);
+  assert(nucleusIndices[0] < nucleusIndices[1] && nucleusIndices[1] < nucleusIndices[2], 'retain original focal order');
+  assert.deepEqual(__sitesForTest(p,false),sites,'polar capping is deterministic');
+  assert.deepEqual(__sitesForTest({...p,relaxIterations:2},false),sites,'all capped polar sites remain pinned');
+  const sixths = Array.from({length:6},()=>0);
+  for (const site of sites) sixths[Math.min(5,Math.floor(site.y/4))]++;
+  const mean = sites.length/6;
+  assert(sixths.every(n => Math.abs(n-mean) <= mean*0.25), `polar cap panel coverage ${sixths}`);
+  process.stdout.write(`polar candidates ${result.truncatedFrom}; nuclei ${nucleusIndices}; panel ${sixths}\n`);
+  for (const radialMode of ['rings','rays','spiral'] as const) {
+    for (const size of [{meshX:0.1,meshY:0.1},{meshX:36,meshY:24},{meshX:80,meshY:80}]) {
+      const bounded = {...p,...size,cellSize:0.2,radialMode,radialStrength:4,radialGrow:0,radialWarp:1};
+      const generated = __sitesForTest(bounded,false);
+      assert(generated.length <= 4096 && generated.length >= 3);
+      assert(generated.every(s => Number.isFinite(s.x) && Number.isFinite(s.y)), `${radialMode} finite bounded panel`);
+    }
+  }
+  for (const bad of [{meshX:1e6},{meshX:Number.MAX_VALUE,meshY:Number.MAX_VALUE},
+    {meshX:Infinity},{cellSize:NaN},{cellSize:Infinity}]) {
+    assert.throws(() => new VoronoiReliefGen(5).sampleGridResult({...p,...bad}),
+      {name:'RangeError',message:'Polar site enumeration exceeds supported work budget'});
+  }
+}
+
+// Global retention follows the complete population, including Cartesian-only corners.
+{
+  for (const [cellSize,radialFalloff] of [[0.4,0.2],[0.2,0.15],[0.2,0.18],[0.2,0.25]]) {
+    const p = {...params(),cellSize,radialFalloff,relaxIterations:0,
+      radialFoci:[{x:0.1,y:0.1},{x:0.9,y:0.9},{x:0.5,y:0.5}],
+      radialMode:'rings' as const,radialStrength:0,radialGrow:0,radialWarp:0};
+    const raw = __siteCandidatesForTest(p,false), sites = __sitesForTest(p,false);
+    const result = new VoronoiReliefGen(5).sampleGridResult(p);
+    assert.equal(sites.length,4096);
+    assert.equal(result.truncatedFrom,raw.sites.length,'notice counts the full raw population once');
+    assert(raw.cartesianCount > 0 && raw.cartesianCount < raw.sites.length,'both cohorts exist');
+    if (cellSize === 0.4) assert.equal(raw.sites.length,8346,'actual slider mixed-layout population');
+    if (radialFalloff === 0.15) assert.equal(raw.sites.length,20034,'dense mixed-layout population');
+    const nuclei = raw.nuclei.map(i=>raw.sites[i]);
+    assert.equal(nuclei.length,3);
+    assert(nuclei.every(n=>sites.some(s=>s.x===n.x && s.y===n.y)),'retain every focal nucleus');
+    // Check ordered subsequence membership without assuming unique edge-clamped coordinates.
+    let cursor = 0;
+    for (const site of sites) {
+      while (cursor < raw.sites.length && (raw.sites[cursor].x!==site.x || raw.sites[cursor].y!==site.y)) cursor++;
+      assert(cursor < raw.sites.length,'retained candidates keep original global order');
+      cursor++;
+    }
+    const cartesian = new Set(raw.sites.slice(0,raw.cartesianCount).map(s=>`${s.x},${s.y}`));
+    const cartCount = sites.filter(s=>cartesian.has(`${s.x},${s.y}`)).length;
+    assert(sites.slice(0,cartCount).every(s=>cartesian.has(`${s.x},${s.y}`)),'Cartesian prefix is contiguous');
+    assert(sites.slice(cartCount).every(s=>!cartesian.has(`${s.x},${s.y}`)),'polar tail follows Cartesian prefix');
+    const expected = (predicate: (site: {x:number;y:number})=>boolean): number => {
+      const required = nuclei.filter(predicate).length;
+      const optional = raw.sites.filter(predicate).length-required;
+      return required+optional*(sites.length-nuclei.length)/(raw.sites.length-nuclei.length);
+    };
+    const checkPopulation = (actual: number, predicted: number, label: string): void => {
+      assert(predicted > 0 && Math.abs(actual-predicted)<=predicted*0.25,
+        `${label}: retained ${actual}, population expectation ${predicted}`);
+    };
+    checkPopulation(cartCount,raw.cartesianCount*(sites.length-3)/(raw.sites.length-3),'Cartesian cohort');
+    checkPopulation(sites.length-cartCount,3+(raw.sites.length-raw.cartesianCount-3)*(sites.length-3)/(raw.sites.length-3),'polar cohort');
+    const tile = (site: {x:number;y:number}): number => Math.min(3,Math.floor(site.y/6))*6+Math.min(5,Math.floor(site.x/6));
+    for (let bin=0;bin<24;bin++) {
+      checkPopulation(sites.filter(s=>tile(s)===bin).length,expected(s=>tile(s)===bin),`6x4 tile ${bin}`);
+    }
+    for (const focus of p.radialFoci) {
+      const near = (s: {x:number;y:number}): boolean => Math.hypot(s.x-focus.x*36,s.y-focus.y*24)<5;
+      checkPopulation(sites.filter(near).length,expected(near),'focal neighborhood');
+    }
+    const farCorner = (s: {x:number;y:number}): boolean => s.x<6 && s.y>18;
+    const farRaw = raw.sites.filter(farCorner).length, farRetained = sites.filter(farCorner).length;
+    assert(farRaw > 0 && farRetained > 0,'Cartesian-only far corner must survive');
+    checkPopulation(farRetained,expected(farCorner),'Cartesian-only far corner');
+    const relaxed = __sitesForTest({...p,relaxIterations:2},false);
+    assert.deepEqual(relaxed.slice(cartCount),sites.slice(cartCount),'all retained polar sites remain pinned');
+    assert(relaxed.slice(0,cartCount).some((s,i)=>s.x!==sites[i].x || s.y!==sites[i].y),'Cartesian prefix still relaxes');
+    assert.deepEqual(__sitesForTest(p,false),sites,'global capping is deterministic');
+    // The raw oracle owns detached coordinate and index copies, not production arrays.
+    const first = {...raw.sites[0]}, firstNucleus = raw.nuclei[0];
+    raw.sites[0].x = -999; raw.nuclei[0] = -999;
+    const again = __siteCandidatesForTest(p,false);
+    assert.deepEqual(again.sites[0],first); assert.equal(again.nuclei[0],firstNucleus);
+    assert.deepEqual(__sitesForTest(p,false),sites,'observing raw candidates does not alter selection or RNG');
+    process.stdout.write(`global cap cell ${cellSize} falloff ${radialFalloff}: candidates ${result.truncatedFrom}, Cartesian ${cartCount}, polar ${sites.length-cartCount}, far corner ${farRetained}/${farRaw}\n`);
+  }
+}
+
 {
   const p = {...params(), cellSize: 0.5, jitter: 0.9};
   const one = areaCV(__sitesForTest({...p, relaxIterations: 1}, false));

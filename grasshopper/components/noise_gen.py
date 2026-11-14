@@ -489,14 +489,18 @@ class VoronoiReliefNoise(object):
     DENSITY_NOISE_GAIN = 1.6
     FOCAL_EXPAND_GAIN = 1.7
     FOCAL_EXPAND_CAP = 2.2
-    def _representative_subset(self, sites, limit):
-        if len(sites) <= limit:
-            return sites
-        indices = list(range(len(sites)))
-        for i in range(limit):
-            chosen = i + int(self._rand() * (len(indices) - i))
-            indices[i], indices[chosen] = indices[chosen], indices[i]
-        return [sites[i] for i in sorted(indices[:limit])]
+    def _representative_indices(self, length, limit, retained=()):
+        # One population, required focal nuclei, original order for Cartesian-prefix pinning.
+        indices = list(range(length))
+        if length <= limit:
+            return indices
+        required = set(retained)
+        available = [i for i in indices if i not in required]
+        count = limit - len(required)
+        for i in range(count):
+            chosen = i + int(self._rand() * (len(available) - i))
+            available[i], available[chosen] = available[chosen], available[i]
+        return sorted(list(retained) + available[:count])
     def _gen_sites(self, p, density_gen, exclusion_foci, exclusion_r, suppress_gen):
         # v16: sites live on the unwarped jittered grid and are NEVER displaced — cell flow
         # comes entirely from warping the query points (see _make_warp). Density is modulated
@@ -593,7 +597,7 @@ class VoronoiReliefNoise(object):
                 if excluded:
                     continue
             sites.append([rx, ry, 0.0])
-        return self._representative_subset(sites, self.SITE_COUNT_MAX)
+        return sites
     def _make_warp(self, p, seed, warp_distortion):
         # Flow warp W (global distortion/warpFreq sliders). Returns None when inactive.
         # Sites are NEVER passed through W — only query points are. (v16.2: the starburst
@@ -612,6 +616,25 @@ class VoronoiReliefNoise(object):
             qy = y + flow_gen.noise(x * flow_freq + 31.7, y * flow_freq + 17.3) * flow_amp
             return qx, qy
         return warp
+    def _check_polar_work(self, foci_count, zone_r, cell_size, radial_strength, radial_grow, mesh_x, mesh_y):
+        # Conservative sector-attempt bound; reject before Cartesian candidate allocation.
+        pitch = max(0.3, cell_size * self.POLAR_TANGENTIAL_PITCH_CELLS
+                    * (1.0 + 0.5 * max(0.0, min(2.0, 1.0 if radial_grow > 1.0 else radial_grow))))
+        values = [zone_r, cell_size, mesh_x, mesh_y]
+        if any(v != v or abs(v) == float('inf') for v in values) or mesh_x <= 0.0 or mesh_y <= 0.0:
+            raise ValueError('Polar site enumeration exceeds supported work budget')
+        rings_float = zone_r / (pitch * 0.8)
+        if rings_float != rings_float or rings_float == float('inf') or rings_float > 5000000.0:
+            raise ValueError('Polar site enumeration exceeds supported work budget')
+        rings = math.ceil(rings_float) + 1.0
+        max_gap = pitch * (1.0 + radial_strength) * (1.0 + 0.1 * rings)
+        sector_bound = 2.0 * math.pi * (zone_r + max_gap * 0.5) / pitch
+        if sector_bound != sector_bound or sector_bound == float('inf'):
+            raise ValueError('Polar site enumeration exceeds supported work budget')
+        sectors = max(4, math.ceil(sector_bound))
+        work = foci_count * rings * sectors
+        if work != work or work == float('inf') or work > 5000000.0:
+            raise ValueError('Polar site enumeration exceeds supported work budget')
     def _gen_polar_sites(self, foci_phys, zone_r, cell_size, radial_strength, radial_grow, jitter_amt, mode, mesh_x, mesh_y, sites):
         # Starburst polar site lattices (v16.2). Around each focus: a nucleus site plus
         # jittered concentric rings whose RADIAL gap is (1 + radialStrength) x the
@@ -627,8 +650,9 @@ class VoronoiReliefNoise(object):
                       * (1.0 + 0.5 * max(0.0, min(2.0, pitch_grow))))
         elong = 1.0 + max(0.0, min(4.0, radial_strength))
         margin = max(0.2, cell_size)
+        nuclei = []
         for k in range(len(foci_phys)):
-            if len(sites) >= self.SITE_COUNT_MAX: break
+            nuclei.append(len(sites))
             cpx = foci_phys[k][0]; cpy = foci_phys[k][1]
             sites.append([
                 max(0.0, min(mesh_x, cpx + (self._rand() - 0.5) * 0.2 * pitch_t)),
@@ -638,7 +662,7 @@ class VoronoiReliefNoise(object):
             r = pitch_t * 0.75
             ring = 0
             sectors_locked = 0
-            while r < zone_r and len(sites) < self.SITE_COUNT_MAX:
+            while r < zone_r:
                 if mode == 'rings':
                     gap = pitch_t * 0.8
                     pitch = pitch_t * elong
@@ -656,7 +680,6 @@ class VoronoiReliefNoise(object):
                 drop_p = 0.1 if fan else 0.25
                 jit_scale = 0.35 if fan else 1.0
                 for si in range(sectors):
-                    if len(sites) >= self.SITE_COUNT_MAX: break
                     # v17 sector dropout — random spoke deletion breaks radial regularity.
                     if self._rand() < drop_p * jitter_amt: continue
                     th = (base_theta + spiral_off + ((si + 0.5) / float(sectors)) * 2.0 * math.pi
@@ -672,6 +695,7 @@ class VoronoiReliefNoise(object):
                         0.0])
                 r += gap
                 ring += 1
+        return nuclei
     def _nearest_three(self, sites, x, y, cosA, sinA, aniso_scale):
         # CONSTANT anisotropic metric (v16 removed per-pixel rotation — a constant frame
         # cannot tear ownership). F3 drives junction detection: at a three-way Voronoi
@@ -797,24 +821,22 @@ class VoronoiReliefNoise(object):
         # field at the site position — neighboring cells lean and inflate together.
         panel_field_gen = SimplexNoise(seed + 17 + 61)
         PANEL_FIELD_FREQ = 0.045
+        if starburst_active:
+            self._check_polar_work(len(foci_phys), zone_r, p['cell_size'], radial_strength,
+                                   radial_grow, p['mesh_x'], p['mesh_y'])
         sites = self._gen_sites(p, density_noise_gen,
                                 foci_phys if starburst_active else [],
                                 zone_r * self.POLAR_EXCLUSION_FRACTION if starburst_active else 0.0,
                                 suppress_gen)
-        cartesian_count = len(sites)
+        original_cartesian_count = len(sites)
+        nuclei = []
         if starburst_active:
-            # Polar sites must survive the global cap — generate into a scratch list,
-            # then trim the Cartesian TAIL to reserve capacity (Cartesian-first ordering
-            # is what pinned_from relies on).
-            polar = []
-            self._gen_polar_sites(foci_phys, zone_r, max(0.2, p['cell_size']), radial_strength,
-                                  radial_grow, radial_warp_amt, radial_mode,
-                                  p['mesh_x'], p['mesh_y'], polar)
-            budget = max(0, self.SITE_COUNT_MAX - len(polar))
-            if len(sites) > budget:
-                sites = self._representative_subset(sites, budget)
-            cartesian_count = len(sites)
-            sites.extend(polar)
+            nuclei = self._gen_polar_sites(foci_phys, zone_r, max(0.2, p['cell_size']), radial_strength,
+                                           radial_grow, radial_warp_amt, radial_mode,
+                                           p['mesh_x'], p['mesh_y'], sites)
+        selected = self._representative_indices(len(sites), self.SITE_COUNT_MAX, nuclei)
+        sites = [sites[i] for i in selected]
+        cartesian_count = sum(1 for i in selected if i < original_cartesian_count)
         if not sites:
             return [0.0] * (p['cols'] * p['rows'])
         # Lloyd relaxation passes — clamped 0..2. Polar sites are pinned (relaxation would

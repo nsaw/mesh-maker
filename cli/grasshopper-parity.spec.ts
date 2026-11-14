@@ -16,6 +16,8 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { gaussianSmooth } from '../src/geometry';
 import { CNC_PRESETS } from '../src/noise/presets';
+import { DEFAULTS } from '../src/state';
+import { sampleReliefParamsFromState, __sitesForTest, __siteCandidatesForTest } from '../src/noise/voronoi-relief';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -130,6 +132,55 @@ for (const [literal, file] of [['SMOOTH_SCRIPT', 'smoother.py'], ['SHAPE_SCRIPT'
   const canonical = readFileSync(resolve(ROOT, 'grasshopper/components', file), 'utf8');
   assert(normalize(extractEmbedded(builderSrc, literal)) === normalize(canonical), `${literal} matches ${file}`);
 }
+for (const [cellSize,radialFalloff] of [[0.4,0.6],[0.4,0.2],[0.2,0.15]]) {
+  const p = {...sampleReliefParamsFromState(2,4,36,24,5,DEFAULTS),cellSize,relaxIterations:0,
+    radialFoci:[{x:0.1,y:0.1},{x:0.9,y:0.9},{x:0.5,y:0.5}],radialFalloff,
+    radialStrength:0,radialGrow:0,radialWarp:0,radialMode:radialFalloff===0.6?'rays' as const:'rings' as const};
+  // Execute only class definitions; Grasshopper host inputs and output marshalling stay native gates.
+  const python = `import ast,json,math,sys
+payload=json.loads(sys.stdin.read())
+module=ast.parse(payload["source"])
+module.body=[node for node in module.body if isinstance(node,ast.ClassDef)]
+scope={"math":math}
+exec(compile(module,"noise_gen.py","exec"),scope)
+p=payload["params"]
+gen=scope["VoronoiReliefNoise"](5)
+foci=[[f[0]*36,f[1]*24] for f in p["radial_foci"]]
+zone=p["radial_falloff"]*math.hypot(36,24)
+gen._check_polar_work(3,zone,p["cell_size"],0,0,36,24)
+cart=gen._gen_sites(p,None,foci,zone*0.9,None)
+sites=list(cart)
+nuclei=gen._gen_polar_sites(foci,zone,p["cell_size"],0,0,0,p["radial_mode"],36,24,sites)
+assert len(cart)==payload["cartesianCount"]
+assert len(sites)==payload["candidateCount"]
+selected=gen._representative_indices(len(sites),gen.SITE_COUNT_MAX,nuclei)
+sites=[sites[i] for i in selected]
+assert len(sites)==4096
+for dims in [(0.1,0.1),(36,24),(80,80)]:
+    gen._check_polar_work(3,0.6*math.hypot(*dims),0.2,4,0,*dims)
+for dims in [(1e6,24),(1e308,1e308),(float("inf"),24)]:
+    try: gen._check_polar_work(3,0.6*math.hypot(*dims),0.4,0,0,*dims)
+    except ValueError as error: assert str(error)=="Polar site enumeration exceeds supported work budget"
+    else: raise AssertionError("excessive direct inputs accepted")
+for cell in [float("nan"),float("inf")]:
+    try: gen._check_polar_work(3,zone,cell,0,0,36,24)
+    except ValueError as error: assert str(error)=="Polar site enumeration exceeds supported work budget"
+    else: raise AssertionError("non-finite cell accepted")
+print(json.dumps([[s[0],s[1]] for s in sites]))`;
+  const aliases: Record<string,string> = {relaxIterations:'relax_iter',baseAmplitude:'base_amp',baseFrequency:'base_freq'};
+  const pyParams = Object.fromEntries(Object.entries(p).map(([key,value]) => [
+    aliases[key] ?? key.replace(/[A-Z]/g,c=>'_'+c.toLowerCase()),
+    key === 'radialFoci' ? p.radialFoci.map(f=>[f.x,f.y]) : value,
+  ]));
+  const raw = __siteCandidatesForTest(p,false);
+  const sites: number[][] = JSON.parse(execFileSync('python3',['-I','-c',python],{
+    input:JSON.stringify({source:noiseGenSrc,params:pyParams,cartesianCount:raw.cartesianCount,candidateCount:raw.sites.length}),encoding:'utf8',
+  }));
+  const web = __sitesForTest(p,false);
+  assert(sites.length === web.length && sites.every(([x,y],i)=>Math.abs(x-web[i].x)<=1e-12 && Math.abs(y-web[i].y)<=1e-12),
+    'global capped mixed/polar site selection and order match Python within numeric roundoff');
+}
+
 {
   const cols = 9, rows = 11, width = 4, height = 10, sigma = 0.7;
   const grid = Array.from({length: rows}, (_, j) => Array.from({length: cols}, (_, i) => Math.sin(i * 1.3 + j * 0.7)));
