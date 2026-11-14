@@ -11,12 +11,12 @@
  */
 
 import { applyBackgroundCutoff, normalizeGrid, sampleLumaGrid } from '../src/geometry';
-import { STATE, CURRENT_PAYLOAD_VERSION, consumeOutdatedLinkReset, boardIsLinkBoard, deserializeConfig, rememberLinkBoard, restoreNoiseDims, saveNoiseDims, serializeConfig, stockTopIn } from '../src/state';
+import { STATE, controlIsReadOnly, RELIEF_LOCKED_KEYS, CURRENT_PAYLOAD_VERSION, consumeOutdatedLinkReset, boardIsLinkBoard, deserializeConfig, rememberLinkBoard, restoreNoiseDims, saveNoiseDims, serializeConfig, stockTopIn } from '../src/state';
 import { generateNoiseMesh, generateDepthMapMesh } from '../src/mesh';
 import { updateEffectiveOffsetDisplay } from '../src/sbp-export';
 import { fitAspectToBed, loadDepthMap, syncDepthCaps } from '../src/ui';
 import { DEFAULTS } from '../src/state';
-import type { ReliefMaster } from '../src/relief-master';
+import { encodeReliefMaster, parseReliefMaster, type ReliefMaster } from '../src/relief-master';
 
 let failures = 0;
 function assert(condition: boolean, label: string, detail = ''): void {
@@ -377,6 +377,43 @@ process.stdout.write('T18 zero-sized decoded images preserve the current documen
     if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor);
     else Reflect.deleteProperty(globalThis, 'document');
   }
+}
+
+process.stdout.write('T18 strict numeric URL boundary\n');
+{
+  const numeric = Object.fromEntries(Object.entries(DEFAULTS).filter(([, value]) => typeof value === 'number'));
+  const encoded = (payload: unknown): string => '?c=' + Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const accepted = deserializeConfig(encoded({ _v: CURRENT_PAYLOAD_VERSION, ...numeric }));
+  const keys = Object.keys(accepted).filter(key => typeof numeric[key] === 'number');
+  assert(keys.includes('frequency') && keys.includes('resolution'), 'numeric allowlist sweep includes unchecked continuous and count keys');
+  for (const bad of ['0.2', '', null, true, {}, [0.2], NaN, Infinity, -Infinity]) {
+    const payload = Object.fromEntries(keys.map(key => [key, bad]));
+    const parsed = deserializeConfig(encoded({ _v: CURRENT_PAYLOAD_VERSION, ...payload }));
+    assert(keys.every(key => !(key in parsed)), `every numeric key rejects ${JSON.stringify(bad)}`);
+  }
+  const overflow = '?c=' + Buffer.from(`{"_v":${CURRENT_PAYLOAD_VERSION},"frequency":1e400}`).toString('base64url');
+  assert(!('frequency' in deserializeConfig(overflow)), 'JSON exponent overflow is rejected before STATE assignment');
+  const exact = 0.12345678912345678;
+  assert(deserializeConfig(encoded({ _v: CURRENT_PAYLOAD_VERSION, frequency: exact })).frequency === exact, 'valid exact numeric values retain their full precision');
+}
+
+process.stdout.write('T19 source control ownership\n');
+{
+  const saved = { ...STATE };
+  try {
+    const master = await parseReliefMaster(await encodeReliefMaster({
+      format: 'meshcraft-relief', version: 1, units: 'in', cols: 2, rows: 2, width: 0.5, height: 0.75,
+      stock: 0.125, backing: 0.0625, dtype: 'float64', rowOrder: 'top-down', heightOrigin: 'panel-back', triangulation: 'tr-bl', mask: false,
+    }, Float64Array.from([0.0625, 0.125, 0.125, 0.125])));
+    for (const mode of ['noise', 'depthmap', 'drape'] as const) {
+      for (const imported of [null, master]) for (const generated of [null, master]) {
+        Object.assign(STATE, { mode, reliefMaster: imported, drapeMaster: generated });
+        for (const key of RELIEF_LOCKED_KEYS) assert(controlIsReadOnly(key) === (mode === 'depthmap' && imported !== null),
+          `${mode} source lock for ${key}, imported ${imported !== null}, generated ${generated !== null}`);
+        for (const key of ['resolution', 'orbit', 'drapeReliefDepth']) assert(!controlIsReadOnly(key), `${key} remains editable in ${mode}`);
+      }
+    }
+  } finally { Object.assign(STATE, saved); }
 }
 
 process.stdout.write(failures ? `\n${failures} FAILURE(S)\n` : '\nALL OK\n');
