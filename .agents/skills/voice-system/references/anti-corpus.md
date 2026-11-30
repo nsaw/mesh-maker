@@ -1,6 +1,6 @@
 # Anti-corpus
 
-Named failure modes. A1-A7 quoted from AI drafts found in Nick's own archive. A8-A18 derived from his blind review notes. A19-A22 are provenance failures Claude made and Nick caught. A23-A26 are AI tells Nick named directly on 2026-11-15; they are confirmed bans, not provisional phrasebook entries. Pattern-match and kill these before anything reaches him.
+Named failure modes. A1-A7 quoted from AI drafts found in Nick's own archive. A8-A18 derived from his blind review notes. A19-A22 are provenance failures Claude made and Nick caught. A23-A26 are AI tells Nick named directly on 2026-11-15, and A27-A30 are four more he named on 2026-11-19; all eight are confirmed bans, not provisional phrasebook entries. Pattern-match and kill these before anything reaches him.
 
 **A1 The AI aphorism.** Profound-shaped, meaning-free, always in the outro.
 > "Because insecurities are loud; true confidence doesn't have much to prove."
@@ -87,3 +87,24 @@ If the thing really is overlooked, the specific (a number, a defect, a failure) 
 - "say out loud" in any figurative form, including "the quiet part out loud" and "no one will say out loud"
 
 Literal uses stay: a stretcher carrying load, shavings piling up, a part landing on its stop, a line actually read aloud on camera. If the sentence describes a physical object or person doing the physical thing, it is fine.
+
+**A27 The quiet verdict.** "X is quietly Y." A superlative smuggled in as understatement.
+> "is quietly the best clamp in the shop" · "quietly became my favorite cut" · "quietly one of the hardest joints there is"
+
+A26 already bans the word. This bans the sentence shape, so swapping in "secretly," "sneakily" or "low-key" does not fix it. Make the claim flat and back it with the number, the defect or the comparison.
+
+**A28 The pretending object.** "It's X pretending to be Y." An object handed an intent to deceive, standing in for a description of it.
+> "It's copper pretending to be cloth." · "a spreadsheet pretending to be an app" · "The rest is end grain pretending."
+
+Same family, same ban: "X dressed up as Y," "X masquerading as Y," "X cosplaying as Y." Say what it is and what it reads as, in two plain statements: "It's copper. From the ferry it reads as cloth." A person pretending is literal and stays.
+
+Two standing notes. Any build where one material imitates another (26_Finding-Fabric: stone as veil, wood as cloth) will reach for this line in every block; it is banned there most of all. And the approved exemplar in `03-youtube-vo.md` carries "The rest is end grain pretending," which predates this ban: do not imitate that sentence.
+
+**A29 "That's on me."** Stock accountability. Includes "that one's on me" and "that's on me, not the [tool]."
+
+He does not announce that he is taking the blame. He names what he did wrong, with the count or the cost, and the admission costs him something (D6, D19, the cost rule in `humor-and-hooks.md`).
+
+**A30 The "apparently" garnish.** "X that's apparently Y." "Apparently" hung on a fact the speaker already knows, for a wry shrug.
+> "or apparently a veil from the 1850s" · "which is apparently a thing now" · "a finish that's apparently food safe"
+
+State the fact. If he really is unsure, use his real hedges (I think, I guess, probably: `SKILL.md`, LAW 1; pretty sure: `youtube-vo-assembly.md`). If he only just learned it, say where from. "Apparently" does not count toward the LAW 1 hedge floor.

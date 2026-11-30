@@ -3,7 +3,7 @@ name: voice-system
 description: >
   Use for ANY writing that has to sound like Nick Sawyer: YouTube VO and scripts, gap VO
   assembly, record lists, retiming VO after a re-edit, sponsor midroll integrations,
-  sawyerdesign.io portfolio/blog/product copy, Thoughtmarks marketing and app copy, commission
+  sawyerdesign.io portfolio/blog/product copy, Thoughtmarks marketing, app copy and support docs, commission
   replies, client and brand pitch email, Instagram and social captions, YouTube titles and
   descriptions. Also use when reviewing or rewriting copy meant to sound like Nick, when a
   draft "doesn't sound like me," when scoping or framing a YouTube build, or when any other
@@ -133,7 +133,7 @@ Every routed register maps to exactly one base gate. Do not infer one — look i
 - **Selling** (a specific ask): **I:you <= 0.5 AND you-words >= 45/1k**
 - **Captions and peer text** (`06-social-and-peer.md`): the **rhythm** half of the Written gate — burstiness — is suspended. That sheet says so in as many words: "Rhythm gate suspended. Captions fragment harder than VO and that is correct." The hedge floor still applies and is not the binding constraint; the sheet sets hedges around 20/1k, an order above the Written floor. Anti-corpus, banned phrasebook and device density apply unchanged.
 
-- **All**: em dashes <=2/1k, zero anti-corpus patterns (A1-A26 are validated)
+- **All**: em dashes <=2/1k, zero anti-corpus patterns (A1-A26 are validated, A27-A30 are confirmed by Nick). A23-A30 are confirmed bans, phrases and sentence shapes, cut on sight in every register and never surfaced as "might be his": mic-drop conclusions, staged short questions, fake secrets, the A26 vocabulary, "X is quietly Y", "it's X pretending to be Y", "that's on me", "X that's apparently Y".
 - **Banned phrasebook**: a hit BLOCKS the draft, it does not auto-reject the phrase. The list is
   explicitly provisional (`humor-and-hooks.md:107` — "measured on a partial corpus and he has
   already removed eight entries from it. If a banned phrase is actually his, it comes off. Ask
@@ -166,6 +166,7 @@ Always read `references/devices.md`, `references/anti-corpus.md`, and **`referen
 | Surface | Read |
 |---|---|
 | Thoughtmarks site, **in-app copy**, email, brand-account social, App Store, ads | `references/01-thoughtmarks.md` |
+| Thoughtmarks support docs, help articles, changelogs | `references/01-thoughtmarks.md`, held to the **Written** gate alone, never the Selling gate (gate table above). Its selling material (the I:you gate, the CTA rule, the approved exemplar) does not apply, so this route has no approved exemplar yet. |
 | sawyerdesign.io portfolio, services, blog, product copy | `references/02-sawyer-design.md` |
 | YouTube voiceover and scripts | `references/youtube-premise.md` **first**, then `references/03-youtube-vo.md` (LAW 3: premise outranks prose — prose cannot save a package-less build) |
 | Sponsor midroll integrations | `references/04-sponsor-midroll.md` |
@@ -180,6 +181,10 @@ Someone other than Nick narrating is out of scope for the whole system: say so a
 `social` appears on two rows on purpose, and the split is by ACCOUNT, not by platform: copy
 published as Thoughtmarks routes to `01`, copy published as Nick routes to `06`. Without that
 distinction a request for "social copy" could select either sheet.
+
+Thoughtmarks also appears on two rows, and that split is by SURFACE: both read `01`, and the gate
+comes from the gate table per surface. Selling applies only to App Store, ads, pricing and CTAs;
+everything else on the first row, in-app copy included, is Written alone, and so is the second row.
 
 Every register sheet carries at least one **approved exemplar** — a passage Nick marked SHIP in blind review. Imitate the exemplar before inventing.
 
