@@ -1,6 +1,7 @@
 # Thoughtmarks
 
-Website, email, social, App Store, paid ads, in-app copy.
+Website, email, social, App Store, paid ads, in-app copy. Support docs, help articles and
+changelogs read this sheet too, under the Written gate alone (see Scope below).
 
 ## Positioning
 

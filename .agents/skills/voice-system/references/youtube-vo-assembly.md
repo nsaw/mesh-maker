@@ -294,6 +294,8 @@ Exact phrases:
 - "innovative"
 - "elevate" / "elevates" / "elevation" (when not literal)
 
+Confirmed bans (`anti-corpus.md` A23-A30). These are cut, not surfaced. Find-pass strings (case-insensitive substrings; match straight and curly apostrophes alike): "quietly", "secretly", "sneakily", "low-key", "lowkey", "low key", "pretend", "dress up as", "dressed up as", "dresses up as", "dressing up as", "masquerad", "cosplay", "on me", "apparently", "unlock", "carry", "carries", "carried", "land", "pile", "piling", "out loud", "the whole point", "that's the post", "and honestly?", "read that again", "the best part?", "the truth?", "most people miss", "no one talks about". A hit is a candidate, not a verdict: cut it only when it matches the entry's shape. A literal use (a stretcher carrying load, a person pretending) or an unrelated word ("glue on melamine", "Portland", "compile") passes; see each entry.
+
 Patterns:
 - Aphoristic closers ("X is Y. Z is not." structure). A freestanding aphorism (anti-corpus A1) is always cut. One attached to an object or a failure may be his: surface it for his decision.
 - "Not just X, it's Y." pattern (overused).

@@ -68,6 +68,8 @@ Nick's verdict: "Great relatability, visuals, man-of-the-people, and awesome hoo
 >
 > And look. I'm not a joinery guy. I know what works in my shop, with my wood, at my humidity, in July. Honestly the more of this I do the less sure I get about telling anybody else what to do.
 
+One sentence in this passage predates a ban: "The rest is end grain pretending." is the shape A28 bans (`anti-corpus.md`, 2026-11-19). The passage stays as approved; imitate everything in it except that sentence.
+
 ## Sign-off, locked
 
 > I'm Nick, and I'll catch you on the next one. Peace.
