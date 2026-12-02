@@ -92,6 +92,23 @@ anydecl_has() {
   return 1
 }
 
+# body_has_type <il-file> <MethodName> <type> -- true if the method branches on that GH_TypeLib type.
+# Rhino 7 compares System.Type fields (GH_TypeLib::t_rc_brep); Rhino 9 compares type GUIDs
+# (GH_TypeLib::id_rc_brep, measured on 9.1.26315.13002 on 2026-12-01). Pass the bare name: rc_brep.
+body_has_type() {
+  local out
+  out=$(body "$1" "$2") || return 1
+  [[ "$out" == *"GH_TypeLib::t_$3"* || "$out" == *"GH_TypeLib::id_$3"* ]]
+}
+
+# body_has_type_any <il-file> <type> <Method...> -- body_has_type over several methods.
+body_has_type_any() {
+  local il="$1" ty="$2"; shift 2
+  local m
+  for m in "$@"; do body_has_type "$il" "$m" "$ty" && return 0; done
+  return 1
+}
+
 # body_has_any <il-file> <substring> <Method...> -- true if ANY named method contains it.
 body_has_any() {
   local il="$1" pat="$2"; shift 2
@@ -197,15 +214,15 @@ fi
 M="$TMP/ghmain.il"
 
 # Brep -> Mesh works; Mesh -> Brep does not.
-body_has "$M" ToMesh_Secondary 't_rc_brep' \
+body_has_type "$M" ToMesh_Secondary rc_brep \
   && check "Brep DOES convert to Mesh" 1 || check "Brep DOES convert to Mesh" 0
-body_has_any "$M" 't_rc_mesh' ToBrep_Primary ToBrep_Secondary \
+body_has_type_any "$M" rc_mesh ToBrep_Primary ToBrep_Secondary \
   && check "Mesh does NOT convert to Brep" 0 || check "Mesh does NOT convert to Brep" 1
 
 # Point -> Vector works; Vector -> Point does not.
-body_has "$M" ToVector3d_Secondary 't_rc_point3d' \
+body_has_type "$M" ToVector3d_Secondary rc_point3d \
   && check "Point DOES convert to Vector" 1 || check "Point DOES convert to Vector" 0
-body_has_any "$M" 't_rc_vector3d' ToPoint3d_Primary ToPoint3d_Secondary \
+body_has_type_any "$M" rc_vector3d ToPoint3d_Primary ToPoint3d_Secondary \
   && check "Vector does NOT convert to Point" 0 || check "Vector does NOT convert to Point" 1
 
 # Brep -> Surface is gated on face count.
@@ -214,7 +231,7 @@ body_has "$M" ToGHSurface_Primary 'Brep::get_Faces' \
   || check "Brep->Surface checks Faces.Count (single-face only)" 0
 
 # Line/Circle/Arc reach Curve through ToCurve_Secondary, not through Goo CastTo.
-body_has "$M" ToCurve_Secondary 't_rc_line' \
+body_has_type "$M" ToCurve_Secondary rc_line \
   && check "Line/Circle/Arc DO convert to Curve" 1 \
   || check "Line/Circle/Arc DO convert to Curve" 0
 
@@ -229,9 +246,9 @@ body_has "$M" ToDouble_Secondary 'ToInt32_Primary' \
   || check "Integer DOES convert to Number (via ToInt32_Primary)" 0
 
 # Numbers do not become Points, and Curves do not become Surfaces.
-body_has_any "$M" 't_double' ToPoint3d_Primary ToPoint3d_Secondary \
+body_has_type_any "$M" double ToPoint3d_Primary ToPoint3d_Secondary \
   && check "Number does NOT convert to Point" 0 || check "Number does NOT convert to Point" 1
-body_has_any "$M" 't_rc_curve' ToSurface_Primary ToSurface_Secondary \
+body_has_type_any "$M" rc_curve ToSurface_Primary ToSurface_Secondary \
   && check "Curve does NOT convert to Surface" 0 || check "Curve does NOT convert to Surface" 1
 
 # ---------------------------------------------------------------------------
@@ -260,13 +277,19 @@ anydecl_has "$M" CreatePreviewMeshes 'm_mesh' \
   && check "GH_Brep preview mesh is cached in m_mesh" 1 \
   || check "GH_Brep preview mesh is cached in m_mesh" 0
 
-# GetPreviewMeshes() -- the path Custom Preview uses -- hardcodes the coarse default.
 # AppendRenderGeometry is the IGH_RenderAwareData path that Custom Preview implements.
-# It hardcodes MeshingParameters.Default when no mesh is cached -- no document setting
-# applies. (GetPreviewMeshes() merely returns the cached m_mesh and takes no parameters.)
-anydecl_has "$M" AppendRenderGeometry 'MeshingParameters::get_Default' \
-  && check "AppendRenderGeometry hardcodes MeshingParameters.Default" 1 \
-  || check "AppendRenderGeometry hardcodes MeshingParameters.Default" 0
+# Rhino 7: it hardcodes MeshingParameters.Default when no mesh is cached, so no document setting applies.
+# Rhino 9 (9.1.26315.13002, 2026-12-01): GH_Brep, GH_Extrusion, GH_Surface and GH_SubD build the mesh
+# from GH_RenderArgs.MeshingParameters instead. Both are recorded in grasshopper-canvas-patterns.md,
+# "Version deltas". The check passes on whichever of the two known behaviors this build has, says
+# which, and fails only on a third behavior. (GetPreviewMeshes() merely returns the cached m_mesh.)
+if anydecl_has "$M" AppendRenderGeometry 'MeshingParameters::get_Default'; then
+  check "AppendRenderGeometry hardcodes MeshingParameters.Default (Rhino 7 behavior)" 1
+elif anydecl_has "$M" AppendRenderGeometry 'GH_RenderArgs::get_MeshingParameters'; then
+  check "AppendRenderGeometry meshes from GH_RenderArgs.MeshingParameters (Rhino 9 behavior, see Version deltas)" 1
+else
+  check "AppendRenderGeometry preview meshing matches a recorded behavior" 0
+fi
 
 anydecl_has "$M" GetPreviewMeshes 'm_mesh' \
   && check "GetPreviewMeshes only returns the cached m_mesh" 1 \

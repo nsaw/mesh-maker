@@ -1,20 +1,29 @@
 ---
 name: rhino-grasshopper-ghpython
-description: "Use this skill when the user asks to write, debug, or optimize GhPython scripts, Grasshopper definitions, RhinoCommon code, rhinoscriptsyntax scripts, Rhino command macros, or C# scripting components for Rhino 7. Trigger on: GhPython, Grasshopper, Rhino Python, RhinoCommon, rhinoscriptsyntax, parametric design, data trees, surface paneling, attractor points, mesh generation, NURBS, Brep operations, computational geometry in Rhino, IronPython 2.7, .gh definitions, baking geometry, Grasshopper components from Python, node-in-code, ghpythonlib. Also trigger when the user references .gh files, .3dm files, Rhino geometry types (Point3d, Curve, Surface, Brep, Mesh), or mentions McNeel, Food4Rhino, or parametric modeling workflows. This skill covers the full Rhino 7 scripting ecosystem -- from quick rhinoscriptsyntax one-liners to complex multi-component Grasshopper definitions with custom GhPython nodes. Includes compiled C# DLL pattern for IronPython bottlenecks and GhPython silent output data loss."
+description: "Use this skill when the user asks to write, debug, or optimize GhPython scripts, Grasshopper definitions, RhinoCommon code, rhinoscriptsyntax scripts, Rhino command macros, or C# scripting components in Rhino 9 (the default on the Mac) or Rhino 7 (named compatibility cases). Trigger on: Rhino 9, rhinocode, Rhino MCP, Cordyceps, GhPython, Grasshopper, Rhino Python, RhinoCommon, rhinoscriptsyntax, parametric design, data trees, surface paneling, attractor points, mesh generation, NURBS, Brep operations, computational geometry in Rhino, IronPython 2.7, .gh definitions, baking geometry, Grasshopper components from Python, node-in-code, ghpythonlib. Also trigger when the user references .gh files, .3dm files, Rhino geometry types (Point3d, Curve, Surface, Brep, Mesh), or mentions McNeel, Food4Rhino, or parametric modeling workflows. Covers Rhino 9 and Rhino 7 scripting on the Mac -- from quick rhinoscriptsyntax one-liners to complex multi-component Grasshopper definitions with custom GhPython nodes. Includes compiled C# DLL pattern for IronPython bottlenecks, GhPython silent output data loss, Rhino 9 host control and furniture rendering in Rhino."
 ---
 
-# Rhino 7 / Grasshopper / GhPython Scripting Skill
+# Rhino 9 and Rhino 7 / Grasshopper / GhPython Scripting Skill
 
 > **Run the scripts from `~/.claude/skills/rhino-grasshopper-ghpython/scripts/`** wherever you read the text. The mesh-maker copy (`~/Code/mesh-maker/.claude/skills/rhino-grasshopper-ghpython/`) is unpinned, so `sync-skills` overwrites it from this one on its next run; until that run it can lag this copy. The sawyer-design copy is frozen and its `SKILL.md` and some references differ.
 >
 > **sawyer-design copy, read by path.** This user-level skill shadows `~/Code/sawyer-design/.claude/skills/rhino-grasshopper-ghpython/SKILL.md`, so that copy cannot be invoked by name. When working in sawyer-design, `Read` it by path and let its project specifics win where the two differ. Where this file records a newer dated execution result than an unverified claim there, the execution result wins. (Umbrella rule: "Skill precedence" in `~/Code/CLAUDE.md`.)
 
+**Sawyer furniture route.** For a still or comparison of a piece, read the shared method
+`~/.claude/skills/modeling-pipeline/references/rendering-a-piece-in-context.md` first, then
+`references/rhino-render-furniture.md` for the native Rhino 9 checks (tone mapper readback, Metal device,
+saved-frame checks). Host control lives in `references/rhino-9-control.md`. A Rhino 9 request is never
+satisfied by Rhino 7. For a Blender handoff, pass the selected model with part names, units, grain
+direction and relief source, and check door reveals and edge breaks after import.
+
 ## Where this runs, and the rule before any API call
 
-**Rhino 7 and Grasshopper run on the Mac, and only on the Mac.** Installed and checked 2026-11-10:
-Rhino `7.38`, RhinoCommon and Grasshopper `7.38.24338.17002`, IronPython `2.7.12.0`. The Windows shop
-laptop runs Aspire and ShopBot control and nothing else; no Rhino work is ever planned for it.
-Rhino 8 is not installed, so nothing here may assume the Rhino 8 script component or CPython.
+**Rhino and Grasshopper run on the Mac, and only on the Mac.** Installed: Rhino `9.1.26315.13002`
+(default for new work; .NET 10, arm64) and Rhino `7.38.24338.17002` (named compatibility cases). Rhino 8
+is not installed. The Windows shop laptop runs Aspire and ShopBot control and nothing else; no Rhino
+work is ever planned for it. Which host, Grasshopper generation and Python engine to use is the table
+under "Hosts, engines and components" below; how to reach a running Rhino 9 is
+`references/rhino-9-control.md`.
 
 **Look it up, do not recall it.** Before the first use of any RhinoCommon or Grasshopper member in a
 script, run the lookup against the shipped assembly and read what it prints:
@@ -23,7 +32,13 @@ script, run the lookup against the shipped assembly and read what it prints:
 ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-api.sh 'Mesh::GetOutlines'
 ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-api.sh --doc 'Transform.Multiply'
 ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-api.sh --gh 'GH_Document::FilePath'
+~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-api.sh --app "/Applications/Rhino 9.app" 'Mesh::GetOutlines'
 ```
+
+Rhino 7 is the default install for the lookup; pass `--app "/Applications/Rhino 9.app"` for the host
+the script will run in. The Rhino 9 lookup builds `Refl.cs` once with the .NET SDK and runs it on the
+.NET 10 runtime inside Rhino 9.app, because mono reports false failures on .NET 10 assemblies.
+`--check scripts/verified-members.txt` passed all 68 members in both installs on 2026-12-01.
 
 It prints every overload, the return type, and near misses when the name is wrong. It reads the DLL
 and does not launch Rhino, so it is safe while Nick has Rhino open. A recalled name that was one
@@ -33,9 +48,13 @@ a recalled "Rhino 8 only" for `RhinoDoc.CreateHeadless` was wrong (the shipped d
 For running scripts, validating meshes and exporting for the shop, read
 `references/rhino-mac-execution-and-mesh.md` first.
 
-## Critical: Rhino 7 = IronPython 2.7
+## Critical: GhPython and RunPythonScript = IronPython 2.7
 
-Rhino 7 runs **IronPython 2.7.12**, which is Python 2 syntax. This is the single most common source of bugs when generating code for Rhino 7. Every script you write must follow Python 2 conventions:
+The legacy GhPython component (both hosts), `-_RunPythonScript` (both hosts) and any Rhino 9 script with
+first line `#! python 2` run **IronPython 2.7.12**, which is Python 2 syntax. Every existing Sawyer and
+MeshCraft definition uses that component. This is the single most common source of bugs when generating
+code for them. Every script for those engines must follow Python 2 conventions (CPython 3 code for Rhino 9
+`rhinocode`, MCP `run_python` or the Python 3 Script component is the exception, and says so on line 1):
 
 ```python
 # CORRECT (Rhino 7 / IronPython 2.7)
@@ -584,22 +603,30 @@ There's no automatic sync between .py files and .gh components. Options:
 - **FileReader component**: Wire a File Path + Read File component into a GhPython evaluator that `exec()`s the loaded text (fragile but automatic)
 - **ScriptParasite plugin** (Food4Rhino): Links GhPython components to external .py files with live reload
 
-### Rhino 8 Migration Note
-Rhino 8 adds a CPython 3 script component alongside IronPython 2.7, delivered through McNeel's
-RhinoCode scripting stack. Scripts written for Rhino 7 still run in Rhino 8's IronPython 2 mode.
-To ease future migration, consider `from __future__ import division, print_function` at the top of
-new scripts -- this makes Python 2 code behave more like Python 3 for division and print.
+### Hosts, engines and components
 
-Two Rhino 8 differences that matter if you ever move a definition across:
+Measured on this Mac on 2026-12-01 unless a row says otherwise. Receipts:
+`~/Code/sawyer-design/working-cache/rhino-9-implementation-261201/`.
 
-- Rhino 7's dedicated **GhPython Script** component (`Math` > `Script`, nickname `Python`) is
-  replaced by a unified **Script** component that infers its language from a first-line directive
-  (`#! python 3`, `#! python 2`, or `// #! csharp`). A body with no directive fails at solve time.
-- The Rhino 7 component's source is settable programmatically via its public `Code` property; the
-  Rhino 8 components expose `SetSource()` instead and do not carry `Code`.
+| Question | Rhino 9.1 (default) | Rhino 7.38 (compatibility) |
+|---|---|---|
+| When | All new Sawyer modeling, rendering and GH1 definitions | A request that names Rhino 7, or a definition not yet in `references/grasshopper-definition-compatibility.md` |
+| Runtime | .NET 10.0.2, arm64 | Mono, .NET Framework assemblies |
+| Grasshopper | GH1 1.0.0009 (`Grasshopper`) for existing definitions; GH2 (`GH2`) opt-in per tested definition | GH1 |
+| Legacy GhPython component `410755b1-…` | Loads, solves, saves and reopens; obsolete and hidden from the ribbon | Current |
+| New script components | Script `c9b2d725-…`, Python 3 Script `719467e6-…`, IronPython 2 Script `97aa26ef-…`, C# Script `b6ba1144-…` | none |
+| `-_RunPythonScript` | IronPython 2.7.12 | IronPython 2.7.12 |
+| `rhinocode script` | CPython 3.13.13; `#! python 2` gives IronPython 2.7.12 | n/a |
+| MCP | McNeel `rhino` server (44 tools) plus Cordyceps 1.5.0 on 26929 | Cordyceps local fork (`Cordyceps.gha`, net48, per the plan review) |
+| Launcher | `scripts/rhino-run.sh --rhino 9` sends a job to the running instance and never quits it | `scripts/rhino-run.sh` launches and the script quits it |
+| API lookup | `rhino-api.sh --app "/Applications/Rhino 9.app"` | `rhino-api.sh` |
+| Grasshopper plug-ins | Cordyceps 1.5.0, Noise 4D 1.0.0, `MeshCraftNoise.dll` (netstandard2.0) in the 9.0 Libraries folder | local Cordyceps fork, same `MeshCraftNoise.dll`, Noise 4D through yak |
+| 3dm written by default | version 9; `File3dm.Write(path, 7)` still writes 70 | version 7 (not re-measured here) |
 
-These are stated from the Rhino 7 side, which is what is verified here. Anything specific to
-Rhino 8's runtime should be checked against a Rhino 8 install before relying on it.
+The legacy component's source is settable through its public `Code` property in both hosts
+(`verify-rhino-claims.sh` PASS on both). Start new standalone files with `#! python 2` or `#! python 3`
+on line 1 so every Rhino 9 entry point picks the intended engine. Version-specific behavior of the
+canvas references is recorded in each file's "Version deltas" table.
 
 ## Reference Files
 
@@ -611,6 +638,9 @@ For deeper API details, read:
 - `references/rhino-commands-macros.md` -- Rhino command macros and RhinoScript (VBScript) reference
 - `references/ghpython-dll-optimization.md` -- Compiled C# DLL pattern for eliminating IronPython bottlenecks, silent output data loss fixes, DLL compilation/deployment, optimization workflow (read this FIRST for any performance work)
 - `references/rhino-mac-execution-and-mesh.md` -- How a script actually gets run on the Mac, headless documents, mesh validation and outline calls, STL/DXF handoff checks, and the recorded failures each rule comes from (read this FIRST for any export or automation work)
+- `references/rhino-9-control.md` -- Rhino 9 host control: engines, finding the running instance (rhinocode, MCP listeners, router slots), registered MCP servers, destructive tools, rhinocode exit codes, the ghpythonlib workaround, modal prompts, file versions and STL units
+- `references/rhino-render-furniture.md` -- Rhino 9 furniture stills: Metal device readback, the two tone-mapper readbacks and the qualified Clamp scene, render submission and monitoring
+- `references/grasshopper-definition-compatibility.md` -- Measured Rhino 9 result for each production Sawyer definition, the installed Rhino 9 plug-ins with hashes, and the MeshCraft native relief cross-host comparison
 - `scripts/rhino-api.sh` -- member lookup against the shipped assemblies; `scripts/verified-members.txt` is the list of members the references are checked against
 
 Canvas-side references (how Grasshopper itself behaves, as opposed to what you write inside a node):
@@ -621,7 +651,7 @@ Canvas-side references (how Grasshopper itself behaves, as opposed to what you w
 
 The four `grasshopper-*.md` files are adapted from the Cordyceps project
 (https://github.com/brookstalley/cordyceps, MIT, Copyright (c) 2026 Brooks Talley), rewritten for
-Rhino 7 and re-verified against the shipped assemblies. Several upstream claims were found
+Rhino 7, re-verified against the shipped assemblies, and re-checked against Rhino 9.1 on 2026-12-01. Several upstream claims were found
 incorrect and corrected -- see each file's header. Re-verify all machine-checkable claims after any
 Rhino upgrade with `scripts/verify-rhino-claims.sh "/Applications/Rhino N.app"`.
 

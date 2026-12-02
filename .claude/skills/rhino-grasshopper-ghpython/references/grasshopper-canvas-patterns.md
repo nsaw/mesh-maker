@@ -169,7 +169,8 @@ switched off entirely, so the mesher never subdivides to follow a corner. `HighQ
 preview draws through `DrawViewportMeshes(args)` and honours `PreviewMeshType`. Custom Preview
 implements `IGH_RenderAwareData.AppendRenderGeometry`, and `GH_Brep.AppendRenderGeometry`
 **hardcodes `MeshingParameters.Default`** when no mesh is cached yet -- it consults no document
-setting at all, Rhino-side or Grasshopper-side.
+setting at all, Rhino-side or Grasshopper-side. That is Rhino 7; Rhino 9 meshes from the render
+arguments instead (see Version deltas).
 
 Because both paths share the same `m_mesh` cache, whichever draws first wins for that object, so
 the result is order-dependent and can look inconsistent between sessions.
@@ -243,4 +244,5 @@ faceted preview as a display setting, never as a reason to rebuild the model.
 | Version | Difference |
 |---|---|
 | 7.x | Baseline. All named components verified present. |
-| 8.x and later | Not verified. Rhino 8 replaces the dedicated GhPython component with a unified Script component that infers language from a first-line directive, so the Python template above needs a directive change there. Component names are otherwise expected to be stable. |
+| 8.x | Not installed on this Mac; nothing here is verified for it. |
+| 9.1.26315.13002 (Mac, measured 2026-12-01) | All named components present (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`: every check PASS). Preview meshing changed: `GH_Brep`, `GH_Extrusion`, `GH_Surface` and `GH_SubD` `AppendRenderGeometry` build the mesh from `GH_RenderArgs.MeshingParameters`, not a hardcoded `MeshingParameters.Default` (read from the shipped `Grasshopper.dll` IL with `ikdasm`). So the Custom Preview paragraph above describes Rhino 7; in Rhino 9 Custom Preview meshes with whatever parameters the render pipeline passes. Whether that removes the visible gap has not been captured on Rhino 9. The legacy GhPython Script component (`410755b1-…`) still loads and runs but is marked obsolete and hidden from the ribbon; new definitions get the Script, Python 3 Script, IronPython 2 Script and C# Script components (GUIDs in `references/rhino-9-control.md`). |

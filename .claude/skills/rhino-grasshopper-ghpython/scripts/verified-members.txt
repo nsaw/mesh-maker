@@ -2,6 +2,9 @@
 #   scripts/rhino-api.sh --check scripts/verified-members.txt
 # One per line. Prefix gh: for Grasshopper.dll. Add a line whenever a reference gains an API claim.
 # First generated 2026-11-10 against RhinoCommon / Grasshopper 7.38.24338.17002.
+# 2026-12-01: all listed members pass in both installs:
+#   rhino-api.sh --check scripts/verified-members.txt                                 (Rhino 7.38)
+#   rhino-api.sh --app "/Applications/Rhino 9.app" --check scripts/verified-members.txt (Rhino 9.1.26315.13002)
 
 # value types
 Rhino.Geometry.Line::Direction
