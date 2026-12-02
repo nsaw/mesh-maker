@@ -122,4 +122,5 @@ at raw struct behavior rather than component behavior.
 | Version | Difference |
 |---|---|
 | 7.x | Baseline. Cone component translate+flip verified in `SurfaceComponents.gha`; `Cone.ApexPoint == plane.Origin` verified in RhinoCommon. |
-| 8.x and later | Not verified. The cone behavior is *component* logic, not API surface, so it can change without any API deprecation warning. Re-run the harness before trusting the cone row. |
+| 8.x | Not installed on this Mac; not verified. |
+| 9.1.26315.13002 (Mac) | Cone component translate+flip still in `SurfaceComponents.gha` and `Cone.ApexPoint == plane.Origin` still in RhinoCommon (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`, 2026-12-01, PASS). Read from IL, not from a solved cone on the canvas. |

@@ -138,4 +138,5 @@ throwing.
 | Version | Difference |
 |---|---|
 | 7.x | Baseline. Every row above read from `GH_Convert` IL. |
-| 8.x and later | Not verified. Rhino 8 adds script-component type hints that do not exist in 7. The conversion model itself is expected to be stable, but "expected" is not "verified" — run the harness. |
+| 8.x | Not installed on this Mac; not verified. |
+| 9.1.26315.13002 (Mac) | Every directional row above still holds in IL (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`, 2026-12-01, all PASS). The IL now compares type GUIDs (`GH_TypeLib::id_rc_brep`) where Rhino 7 compared `System.Type` fields (`t_rc_brep`); the harness accepts both. Runtime calls in Rhino 9 agree: Brep to Mesh gives `Rhino.Geometry.Mesh`, Point to Vector gives `1,2,3`, Line to Curve gives `LineCurve`, Circle and Arc to Curve give `ArcCurve` (`.claude-cache/artifacts/rhino-9-acceptance-261130/conversions.json` in sawyer-design, 2026-11-30). Script-component type hints in the new Rhino 9 Script components are not covered here. |

@@ -1,27 +1,55 @@
 // Reflection lookup over a shipped Rhino assembly. Built and run by rhino-api.sh.
 // Query form: Namespace.Type::Member   or   Type::Member   or   Type   (lists nothing; checks the type)
 // Exit code: 0 if every query resolved, 1 if any type or member was missing.
+//
+// Two hosts, one source:
+//   Rhino 7 ships a .NET Framework RhinoCommon. rhino-api.sh builds this file with mono's mcs and
+//   loads the DLL reflection-only under mono.
+//   Rhino 9 ships a .NET 10 RhinoCommon. Mono cannot load its types (five REFLECTION-FAILED
+//   TypeLoadException lines on 2026-12-01). rhino-api.sh builds this file with the .NET SDK
+//   (NETCOREAPP defined) and runs it on the .NET 10 runtime bundled inside Rhino 9.app, loading
+//   the DLL into a collectible AssemblyLoadContext that resolves references from the app bundle.
+//   Nothing in RhinoCommon executes: only metadata is read.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+#if NETCOREAPP
+using System.Runtime.Loader;
+#endif
 
 class Refl {
   const BindingFlags All = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
 
-  static int Main(string[] a) {
-    string dll = a[0], dir = Path.GetDirectoryName(dll);
+  static Type[] LoadTypes(string dll) {
+    string dir = Path.GetDirectoryName(dll);
+    // Rhino 9 keeps Grasshopper.dll under ManagedPlugIns; RhinoCommon and Eto sit three levels up.
+    var probe = new List<string> { dir };
+    DirectoryInfo d = new DirectoryInfo(dir);
+    while (d != null && d.Name != "Resources") d = d.Parent;
+    if (d != null) probe.Add(d.FullName);
+    Func<AssemblyName, string> find = n => probe.Select(p => Path.Combine(p, n.Name + ".dll")).FirstOrDefault(File.Exists);
+    Assembly asm;
+#if NETCOREAPP
+    var ctx = new AssemblyLoadContext("rhino-api", true);
+    ctx.Resolving += (c, n) => { string p = find(n); return p == null ? null : c.LoadFromAssemblyPath(p); };
+    asm = ctx.LoadFromAssemblyPath(Path.GetFullPath(dll));
+#else
     AppDomain.CurrentDomain.ReflectionOnlyAssemblyResolve += (s, e) => {
       try { return Assembly.ReflectionOnlyLoad(e.Name); } catch {
-        string p = Path.Combine(dir, new AssemblyName(e.Name).Name + ".dll");
-        return File.Exists(p) ? Assembly.ReflectionOnlyLoadFrom(p) : null;
+        string p = find(new AssemblyName(e.Name));
+        return p != null ? Assembly.ReflectionOnlyLoadFrom(p) : null;
       }
     };
-    Type[] types;
-    try { types = Assembly.ReflectionOnlyLoadFrom(dll).GetTypes(); }
-    catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+    asm = Assembly.ReflectionOnlyLoadFrom(dll);
+#endif
+    try { return asm.GetTypes(); }
+    catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null).ToArray(); }
+  }
 
+  static int Main(string[] a) {
+    Type[] types = LoadTypes(a[0]);
     int missing = 0;
     for (int i = 1; i < a.Length; i++) {
       string q = a[i];

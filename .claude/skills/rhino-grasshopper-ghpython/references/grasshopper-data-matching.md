@@ -132,4 +132,5 @@ inside it (`SKILL.md`). Check which side of the boundary the count first goes wr
 | Version | Difference |
 |---|---|
 | 7.x | Baseline. All component names verified present. |
-| 8.x and later | Not verified. Matching semantics are long-stable GH 1.0 behavior and are unlikely to change, but the harness only confirms component names exist, not that matching rules held. |
+| 8.x | Not installed on this Mac; not verified. |
+| 9.1.26315.13002 (Mac) | All component names present (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`, 2026-12-01). The harness confirms names only; the matching rules themselves were not re-run in Rhino 9. |
