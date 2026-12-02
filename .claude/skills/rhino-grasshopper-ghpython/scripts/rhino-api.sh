@@ -8,7 +8,7 @@
 #   rhino-api.sh --gh 'GH_Document::FilePath'             look in Grasshopper.dll instead
 #   rhino-api.sh --doc 'Transform.Multiply'               print the XML doc summary (return shape, order, units)
 #   rhino-api.sh --check scripts/verified-members.txt     assert every listed member exists (exit 1 if not)
-#   rhino-api.sh --app "/Applications/Rhino 9.app" ...    another install (default: Rhino 7)
+#   rhino-api.sh --app "/Applications/Rhino 9.app" ...    install to read (default and only host: Rhino 9)
 #
 # A missing member prints near misses ("did you mean"). Read them: GetOutline vs GetOutlines cost a
 # session four failed approaches on 2026-11-05.
@@ -16,20 +16,19 @@
 # Reflection proves existence and signature. It does not prove behavior. An `out` parameter shows as
 # "ByRef"; IronPython returns those as extra tuple items instead of taking them as arguments.
 #
-# Rhino 7: requires mono (mcs + mono on PATH; `brew install mono`).
-# Rhino 9: requires the .NET SDK at ~/.dotnet/dotnet (8.0.423 here) to build Refl.cs once; it then runs on
+# Requires the .NET SDK at ~/.dotnet/dotnet (8.0.423 here) to build Refl.cs once; it then runs on
 # the .NET 10 runtime inside Rhino 9.app. Mono reflection over Rhino 9 assemblies reports false failures.
 set -uo pipefail
 export PATH="/opt/homebrew/bin:$PATH"
 
-APP="/Applications/Rhino 7.app"; MODE=lookup; TARGET=rc; ARGS=()
+APP="/Applications/Rhino 9.app"; MODE=lookup; TARGET=rc; ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --app)   APP="$2"; shift 2 ;;
     --gh)    TARGET=gh; shift ;;
     --doc)   MODE=doc; shift ;;
     --check) MODE=check; LIST="$2"; shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *)       ARGS+=("$1"); shift ;;
   esac
 done
@@ -49,41 +48,35 @@ fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CACHE="${TMPDIR:-/tmp}/rhino-api-$(shasum "$HERE/Refl.cs" | cut -c1-12)"
 mkdir -p "$CACHE"
-# Pick the reflection host from the install. Rhino 9 bundles its own .NET runtime and ships a .NET 10
-# RhinoCommon that mono cannot load types from, so it gets a .NET build of Refl.cs run on that bundled
-# runtime. Rhino 7 (.NET Framework assemblies) keeps the mono build.
+# Rhino 9 bundles its own .NET runtime and ships a .NET 10 RhinoCommon that mono cannot load types
+# from, so Refl.cs is built for .NET and run on that bundled runtime.
 NETHOST="$RES/dotnet/arm64/dotnet"
-if [ -x "$NETHOST" ]; then
-  SDK="${DOTNET_SDK:-$HOME/.dotnet/dotnet}"
-  [ -x "$SDK" ] || { echo "FATAL: .NET SDK not found at $SDK (needed to build Refl.cs for $(basename "$APP"))" >&2; exit 2; }
-  if [ ! -f "$CACHE/net/Refl.dll" ]; then
-    mkdir -p "$CACHE/net"
-    cat > "$CACHE/net/Refl.csproj" <<EOF
+[ -x "$NETHOST" ] || { echo "FATAL: no bundled .NET runtime at $NETHOST (is $APP a Rhino 9 install?)" >&2; exit 2; }
+SDK="${DOTNET_SDK:-$HOME/.dotnet/dotnet}"
+[ -x "$SDK" ] || { echo "FATAL: .NET SDK not found at $SDK (needed to build Refl.cs for $(basename "$APP"))" >&2; exit 2; }
+if [ ! -f "$CACHE/net/Refl.dll" ]; then
+  mkdir -p "$CACHE/net"
+  cat > "$CACHE/net/Refl.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
-    <RollForward>LatestMajor</RollForward>
-    <AssemblyName>Refl</AssemblyName>
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <UseAppHost>false</UseAppHost>
-    <OutputPath>$CACHE/net/</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-  </PropertyGroup>
-  <ItemGroup><Compile Include="$HERE/Refl.cs" /></ItemGroup>
+<PropertyGroup>
+  <OutputType>Exe</OutputType>
+  <TargetFramework>net8.0</TargetFramework>
+  <RollForward>LatestMajor</RollForward>
+  <AssemblyName>Refl</AssemblyName>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  <Nullable>disable</Nullable>
+  <ImplicitUsings>disable</ImplicitUsings>
+  <UseAppHost>false</UseAppHost>
+  <OutputPath>$CACHE/net/</OutputPath>
+  <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+</PropertyGroup>
+<ItemGroup><Compile Include="$HERE/Refl.cs" /></ItemGroup>
 </Project>
 EOF
-    "$SDK" build "$CACHE/net/Refl.csproj" -nologo -v q >"$CACHE/net/build.log" 2>&1 \
-      || { cat "$CACHE/net/build.log" >&2; echo "FATAL: Refl.cs did not compile for .NET" >&2; exit 2; }
-  fi
-  REFL=("$NETHOST" "$CACHE/net/Refl.dll")
-else
-  command -v mcs >/dev/null && command -v mono >/dev/null || { echo "FATAL: mono not on PATH (brew install mono)" >&2; exit 2; }
-  [ -f "$CACHE/Refl.exe" ] || mcs -nowarn:0618 -out:"$CACHE/Refl.exe" "$HERE/Refl.cs" || { echo "FATAL: Refl.cs did not compile" >&2; exit 2; }
-  REFL=(mono "$CACHE/Refl.exe")
+  "$SDK" build "$CACHE/net/Refl.csproj" -nologo -v q >"$CACHE/net/build.log" 2>&1 \
+    || { cat "$CACHE/net/build.log" >&2; echo "FATAL: Refl.cs did not compile for .NET" >&2; exit 2; }
 fi
+REFL=("$NETHOST" "$CACHE/net/Refl.dll")
 
 DLL="$RC"; [ "$TARGET" = gh ] && DLL="$GH"
 

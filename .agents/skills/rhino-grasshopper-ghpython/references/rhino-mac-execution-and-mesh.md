@@ -1,13 +1,12 @@
 # Running Rhino scripts on the Mac, and getting a mesh out safely
 
-> Every claim here is tagged. **VERIFIED** means checked on 2026-11-10 against the shipped
-> RhinoCommon `7.38.24338.17002` (reflection or `RhinoCommon.xml`) or a file on disk. **RECORDED**
-> means taken from a past session's record and not re-run, because Rhino was open with Nick's work
-> when this was written. Treat RECORDED items as leads and confirm them the first time you use one.
+> Every claim here is tagged. **VERIFIED** means checked against the shipped RhinoCommon (reflection or
+> `RhinoCommon.xml`) or a file on disk; first checked 2026-11-10 against the legacy Rhino 7.38 assemblies,
+> and the members re-pass `rhino-api.sh --check` on Rhino 9.1.26315.13002 (2026-12-02). **RECORDED**
+> means taken from a past session's record and not re-run. Treat RECORDED items as leads and confirm
+> them the first time you use one.
 >
-> **Rhino 9 (installed, 9.1.26315.13002) is the default for new Sawyer modeling.** Its control routes,
-> engines and traps are in `rhino-9-control.md`. This file's Rhino 7 sections stay true for the Rhino 7
-> compatibility cases; section 3 says which launcher branch to use for each.
+> Rhino 9 is the host. Its control routes, engines and traps are in `rhino-9-control.md`.
 
 ## 1. Pick the cheapest route that answers the question
 
@@ -25,37 +24,29 @@ Fifteen of the Bed-Caddy scripts use `rhino3dm` and forty-three use `trimesh` (i
 ## 2. Before you touch a running Rhino
 
 ```bash
-pgrep -fl 'Rhino 7.app/Contents/MacOS/Rhinoceros'   # a Rhino 7 session
 pgrep -fl 'Rhino 9.app/Contents/MacOS/Rhinoceros'   # a Rhino 9 session
 ```
 
-`pgrep -fl Rhinoceros` alone matches both apps. If either prints a process, it is Nick's working session.
-A running Rhino 9 does not stop a scripted Rhino 7 launch: on 2026-12-01 Rhino 7 ran three `-runscript`
-jobs to completion and exited each time while Rhino 9 stayed up (receipts in
-`~/Code/sawyer-design/working-cache/rhino-9-implementation-261201/`). The rule below is about a second
-instance of the SAME app. Nick has said agents may open and run
-Rhino (2026-11-10), but a second instance does not work beside an open one: VERIFIED 2026-11-10,
-a scripted launch next to his session opened no window, wrote nothing in 200 seconds, and had to
-be killed. `scripts/rhino-run.sh` therefore refuses a Rhino 7 launch when Rhino 7 is already running. Do not drive
-his open session either: at that moment it had colour pickers and save panels open, and a script
-ending in `_-Exit _No` would close his document unsaved. When Rhino is open, use a route from
-section 1 that needs no Rhino, or ask him to close it.
+If it prints a process, it is Nick's working session. Nick has said agents may open and run Rhino
+(2026-11-10), but do not start a second instance beside an open one: a scripted second instance next to
+his session opened no window and wrote nothing in 200 seconds (VERIFIED 2026-11-10, legacy Rhino 7).
+`scripts/rhino-run.sh` never launches Rhino; it sends the job to the running Rhino 9 and leaves it open.
+Do not drive his open session through the UI: at one point it had colour pickers and save panels open,
+and a script ending in an Exit command would close his document unsaved (`rhino-run.sh` refuses such a
+script). When Rhino is busy or blocked by a modal, use a route from section 1 that needs no Rhino.
 
-`scripts/rhino-probe.py` executes the claims that reflection cannot prove. On 2026-11-10 Nick
-opened a blank document and a copy without the exit line and without the Grasshopper import was
-run in it through `-_RunPythonScript`. Every claim held; the output is
-`scripts/rhino-probe-result-261110.json`. Still not executed: the `ghcomp` function names
-(`BrepXBrep`, `RemapNumbers`, `Isotrim`), because importing `ghpythonlib` loads Grasshopper and
-Grasshopper had just crashed that session. They rest on the name rule read from
-`components.py` and the component names read from the `.gha` files. Run the full probe with
-`scripts/rhino-run.sh scripts/rhino-probe.py /tmp/rhino-probe.json` when Rhino is closed.
+`scripts/rhino-probe.py` executes the claims that reflection cannot prove. On 2026-12-02 it ran in
+Rhino 9.1.26315.13002 through `scripts/rhino-run.sh` (receipt ok, exit 0); every claim held, including the
+`ghcomp` function names (`BrepXBrep`, `RemapNumbers`, `Isotrim` present; `BrepBrep`, `Remap`, `IsoTrim`
+absent). Output: `scripts/rhino-probe-result-261202.json`. Re-run it with
+`scripts/rhino-run.sh scripts/rhino-probe.py /tmp/rhino-probe.json` after a Rhino update.
 
 ## 3. Running a script inside Rhino
 
-**Rhino 9: send the job to the running instance.** Never launch or quit Rhino 9 from a job:
+**Send the job to the running Rhino 9.** Never launch or quit Rhino from a job:
 
 ```bash
-~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh --rhino 9 [--pid N] [--doc PATH] script.py result.json [timeout]
+~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh [--pid N] [--doc PATH] script.py result.json [timeout]
 ```
 
 It resolves `rhinocode` by absolute path, exports the per-user `TMPDIR`, selects exactly one instance
@@ -64,38 +55,21 @@ Exit command, and judges success only by a receipt with this run's nonce. The jo
 result to `RHINO_RUN_OUT` (also `os.environ["RHINO_PROBE_OUT"]`). Exit codes and the measured
 behavior are in `rhino-9-control.md` section 4.
 
-**Unattended Rhino 9 jobs.** Declare, before starting: the absolute executables (`rhinocode` above,
+**Unattended jobs.** Declare, before starting: the absolute executables (`rhinocode` above,
 `/Applications/Rhino 9.app`), the working copy the job opens (never the user's file or a Dropbox master),
 every output path, the timeout and what happens on timeout (report, never resend blindly), the Metal
 preflight from `rhino-render-furniture.md`, and who owns the Rhino session. Modal prompts that stall a
-job are listed in `rhino-9-control.md` section 6; open V7 files headless or from a V9 copy. A UI or MCP
+job are listed in `rhino-9-control.md` section 6; open legacy V7 files headless or from a V9 copy. A UI or MCP
 timeout during a render calls for checking the Cycles log and the expected output, not for a restart.
 Release the job only after its output is saved and verified on disk.
 
-**Rhino 7: scripted launch (RECORDED, worked 2026-11-05 with no other Rhino open; re-run 2026-12-01).**
-Use the wrapper's default host:
-
-```bash
-~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh script.py result.json [timeout]
-```
-
-It runs this, which is the process line captured from the 2026-11-05 session:
-
-```bash
-"/Applications/Rhino 7.app/Contents/MacOS/Rhinoceros" -nosplash \
-  -runscript="-_RunPythonScript \"/absolute/path/to/script.py\""
-```
-
-Rules that go with it:
+Rules that go with any script run inside Rhino:
 
 - There is no stdout back to you. The script writes its result to a file (JSON) at an absolute
-  path, and you wait for that file with a timeout.
-- The script ends Rhino itself: `Rhino.RhinoApp.RunScript("_-Exit _No", False)`. Then confirm with
-  `pgrep` that the process is gone before the next step. A leftover Rhino from an interrupted
-  script was found on 2026-11-05.
-- First line `#! python 2`. IronPython 2.7 syntax only.
+  path, and `rhino-run.sh` waits for its receipt with a timeout.
+- First line `#! python 2` for IronPython 2.7 syntax, or `#! python 3` for CPython 3.
 - Wrap the body in `try/except` and write the traceback into the result file. An uncaught error
-  shows a modal dialog that blocks the process until a human dismisses it.
+  in `-_RunPythonScript` shows a modal dialog that blocks Rhino until a human dismisses it.
 
 **In Nick's open session (RECORDED).** At Rhino's command line:
 `-_RunPythonScript "/absolute/path/to/script.py"`. Driving the command line through screen
@@ -104,7 +78,8 @@ it only when the work needs the live document.
 
 **Grasshopper.** Upstream Cordyceps 1.5.0 is installed for Rhino 9 and answers on
 `http://127.0.0.1:26929/mcp` only while Rhino 9 runs with Grasshopper open and a definition holding the
-Cordyceps component on the canvas (`rhino-aspire-grasshopper/rhino/templates/template_cordyceps-mcp-bridge.gh`).
+Cordyceps component on the canvas. To start it, open
+`~/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/cordyceps-mcp-node_R9.gh` in Rhino 9 Grasshopper.
 The sawyer-design project registers it for Claude (`~/.claude.json`, project scope) and for Codex
 (`sawyer-design/.codex/config.toml`). The McNeel `rhino` server is registered for both at user scope.
 If neither is in your tool list, you cannot edit a live definition; write the component source to the
@@ -149,7 +124,7 @@ The file on disk is the thing the shop gets, so it is the thing to measure.
 ## 6. Top-view outline of a mesh
 
 `mesh.GetOutlines(rg.Plane.WorldXY)` (VERIFIED present, returns `Polyline[]`). The name is plural.
-EXECUTED 2026-11-10 on a radius-2 mesh sphere: one closed polyline, 25 points, bounds -2 to 2 in
+EXECUTED in Rhino 9.1 on 2026-12-02 on a radius-2 mesh sphere: one closed polyline, 25 points, bounds -2 to 2 in
 X and Y. It has not been run on a production carving mesh, so check that the result is closed and
 that its bounds match the mesh before using it as a cut boundary.
 

@@ -1,8 +1,9 @@
 # Grasshopper Data Matching (Canvas Side)
 
-> **Verified against:** Grasshopper `7.38.24338.17002` (2026-07-28). Component names verified by
-> IL inspection of the shipped assemblies. Re-verify with
-> `scripts/verify-rhino-claims.sh "/Applications/Rhino N.app"`.
+> **Verified against:** Grasshopper `9.1.26315.13002` (2026-12-01, re-run 2026-12-02); first written
+> 2026-07-28 against the legacy 7.38 assemblies. Component names verified by IL inspection of the
+> shipped assemblies. Re-verify after any Rhino update with
+> `scripts/verify-rhino-claims.sh` (defaults to Rhino 9).
 >
 > Adapted from [Cordyceps](https://github.com/brookstalley/cordyceps)
 > `Knowledge/DataTreesGuide.md` (MIT, Copyright (c) 2026 Brooks Talley).
@@ -131,6 +132,6 @@ inside it (`SKILL.md`). Check which side of the boundary the count first goes wr
 
 | Version | Difference |
 |---|---|
-| 7.x | Baseline. All component names verified present. |
-| 8.x | Not installed on this Mac; not verified. |
-| 9.1.26315.13002 (Mac) | All component names present (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`, 2026-12-01). The harness confirms names only; the matching rules themselves were not re-run in Rhino 9. |
+| 9.1.26315.13002 (Mac) | All component names present (`verify-rhino-claims.sh`, 2026-12-01 and 2026-12-02). The harness confirms names only; the matching rules were observed on the legacy host and not re-run in Rhino 9. |
+
+Legacy definitions: matching is a GH1 behavior, and Rhino 9 opens legacy definitions in GH1, so their wiring keeps its meaning.

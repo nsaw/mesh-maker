@@ -1,7 +1,7 @@
-# IronPython 2.7 for Rhino 7 -- Survival Guide
+# IronPython 2.7 in Rhino 9 -- Survival Guide
 
 ## Why This Matters
-Rhino 7 uses IronPython 2.7.12, a .NET implementation of Python 2.7. This is NOT CPython, and it's NOT Python 3. Code generated for Python 3 will break. Code that assumes CPython standard library completeness will also break.
+Rhino 9 runs IronPython 2.7.12 for the legacy GhPython component, the IronPython 2 Script component, `-_RunPythonScript` and any script whose first line is `#! python 2`. IronPython 2.7.12 is a .NET implementation of Python 2.7. This is NOT CPython, and it's NOT Python 3. Code generated for Python 3 will break. Code that assumes CPython standard library completeness will also break.
 
 ---
 
@@ -216,7 +216,7 @@ IronPython 2.7 is missing or has incomplete versions of several CPython modules:
 - `json` -- works
 - `re` -- works
 - `datetime` -- works
-- `collections` -- `OrderedDict`, `namedtuple` and `Counter` are all defined in the bundled `Lib/collections.py` (lines 38, 305, 407 in Rhino 7.38). Executed in Rhino 7.38 on 2026-11-10: `Counter('aab')` returned `{'a': 2, 'b': 1}`.
+- `collections` -- `OrderedDict`, `namedtuple` and `Counter` are all defined in the bundled `Lib/collections.py` (lines 38, 305, 407 of `RhinoDLR_Python.rhp/Lib/collections.py` in Rhino 9.1, read 2026-12-02). Executed in Rhino 9.1 on 2026-12-02 (`rhino-probe-result-261202.json`): `Counter('aab')` returned `{'a': 2, 'b': 1}`.
 - `itertools` -- works
 - `functools` -- partial (reduce is builtin, partial works)
 - `copy` -- works
@@ -240,7 +240,7 @@ If you need numpy/scipy/etc., you can't use them directly in IronPython. Options
 - String concatenation with `+` is slow for large strings (same as CPython) -- use `"".join(list)`
 - List comprehensions are faster than equivalent for-loops
 
-### Common IronPython Gotchas in Rhino 7
+### Common IronPython Gotchas in Rhino
 1. **Enum comparison**: Some .NET enums require explicit casting
    ```python
    # May fail: if result == Rhino.Commands.Result.Success
@@ -271,4 +271,4 @@ from __future__ import absolute_import  # Python 3-style imports
 from __future__ import with_statement   # (already default in 2.7, but explicit is fine)
 ```
 
-Using these makes your code more forward-compatible if you ever migrate to Rhino 8 (Python 3).
+Using these makes your code easier to move to CPython 3 (`#! python 3`, the Python 3 Script component or `rhinocode`).
