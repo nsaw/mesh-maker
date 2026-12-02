@@ -155,7 +155,7 @@ Lloyd relaxation (node-in-code Voronoi) stay in Python.
 `scripts/rhino-native-relief-dll-parity.py` is the parity gate. It runs the component in
 Rhino 9 twice per layout, once on the Python pass and once on the DLL, and requires identical
 heights bit for bit. On 2026-12-01 (Rhino 9.1) it passed on all seven layouts, 106,585 nodes.
-`grasshopper/rhino-native-relief-dll-parity.json` is the raw output of the 2026-11-14 run on the legacy host (M3), for the build
+On 2026-12-02 the edited gate passed again in Rhino 9.1 (7 layouts, 106,585 nodes); `grasshopper/rhino-native-relief-dll-parity.json` is that run's raw output. The timings below come from the 2026-11-14 run on the legacy host (M3), for the build
 with md5 `e3d25730ed5f007ba33dd6043c08c6f9`, compiled from a scratch copy and deployed unchanged. It covered both
 polarities, pillow on and off, four profiles, and cells deep enough that `v > 1`. Timings below are
 the component script alone, as the gate executes it, without Grasshopper's solve overhead:
@@ -174,7 +174,7 @@ exactly one `MeshCraftNoise` assembly is loaded and its `Version` matches. Its t
 Grasshopper solves (0.2-0.5 s per layout after the first, which takes about 1 s), so they run above the
 script-only figures in the table. On 2026-12-01
 (Rhino 9.1) it passed on all four layouts against the 9.0 Libraries copy;
-`grasshopper/rhino-native-relief-component.json` is the raw output of the 2026-11-16 run on the legacy host (md5 `e3d25730…`).
+`grasshopper/rhino-native-relief-component.json` is the raw output of the 2026-12-02 rerun in Rhino 9.1, which also passed.
 
 The component's `Message` shows which pass ran: `DLL`, or `Python (...)` with the reason.
 The Python pass runs in each of these cases:
