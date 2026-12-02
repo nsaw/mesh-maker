@@ -195,24 +195,34 @@ fails whenever either changes without them. After such a change:
 5. Deploy.
 6. With Rhino closed, run the component test. It starts a fresh Rhino, which loads the new DLL.
 
-Build, from the folder holding `MeshCraftNoise.cs`
-(`sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/ghpy/`):
+Build with the .NET SDK, `netstandard2.0`, from the project file beside the sources
+(`sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/ghpy/scripts/MeshCraftNoise.csproj`, which
+compiles `../MeshCraftNoise.cs` and this repo's `grasshopper/components/MeshCraftRelief.cs`):
 
 ```bash
-mcs -target:library -optimize+ -r:System.Numerics.dll -out:MeshCraftNoise.dll \
-  MeshCraftNoise.cs /Users/sawyer/Code/mesh-maker/grasshopper/components/MeshCraftRelief.cs
+cd /Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/ghpy/scripts
+~/.dotnet/dotnet build MeshCraftNoise.csproj -c Release
+# -> /Users/sawyer/Code/sawyer-design/working-cache/meshcraft-dll-build/out/MeshCraftNoise.dll
 ```
 
-Then run the gate on that build (Rhino closed):
+Do not build it with Mono's `mcs`. On 2026-12-01 every `mcs` 6.14.1 build that included
+`MeshCraftNoise.cs` failed to load in Rhino 9 with `0x8007000C`; the `netstandard2.0` build of the
+same sources (sha256 `111f7ed5…`, deterministic) loads in Rhino 7.38 and Rhino 9.1. Keep the
+assembly name `MeshCraftNoise`; the component loads it by that name.
+
+Then run the gate on that build. Rhino 7 (no Rhino 7 open; a running Rhino 9 does not block it):
 
 ```bash
-MESHCRAFT_DLL="$PWD/MeshCraftNoise.dll" ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh \
+MESHCRAFT_DLL=/Users/sawyer/Code/sawyer-design/working-cache/meshcraft-dll-build/out/MeshCraftNoise.dll \
+  ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh \
   /Users/sawyer/Code/mesh-maker/scripts/rhino-native-relief-dll-parity.py /tmp/parity.json 900
 ```
 
-Copy the result over all three installed copies: `rhino/grasshopper/`, `rhino/grasshopper/ghpy/`
-and Grasshopper's `Libraries` folder. A running Rhino keeps the DLL it loaded, so restart any open session. Run the component test
-with Rhino closed:
+Copy the result over all four installed copies: `rhino/grasshopper/`, `rhino/grasshopper/ghpy/`,
+and the Grasshopper `Libraries` folder of Rhino 7 and of Rhino 9
+(`~/Library/Application Support/McNeel/Rhinoceros/{7.0,9.0}/Plug-ins/Grasshopper (b45a29b1-…)/Libraries/`).
+Move the replaced DLLs to the Trash, never delete them. A running Rhino keeps the DLL it loaded, so restart any open session. Run the component test
+with Rhino 7 closed:
 
 ```bash
 ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh \
@@ -221,6 +231,23 @@ with Rhino closed:
 
 ---
 
+
+**Rhino 9.** Run both gates inside the open Rhino 9, after deploying, with
+`scripts/rhino9-native-relief-gates.py`; it never quits Rhino 9:
+
+```bash
+~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh --rhino 9 \
+  /Users/sawyer/Code/mesh-maker/scripts/rhino9-native-relief-gates.py /tmp/rhino9-gates.json 900
+```
+
+On 2026-12-01 (Rhino 9.1.26315.13002, build `111f7ed5…`) the parity gate passed on all seven layouts,
+106,585 nodes, and the component test passed on all four layouts against the 9.0 Libraries copy.
+Rhino 7.38 passed both on the same bytes. The heights are bit-identical to the Python pass within each
+host but not across hosts: on the defaults preset 10,567 of 10,880 nodes differ between Rhino 7 and
+Rhino 9 by at most 1.67e-14 of the normalized depth, with identical bounds, grid and node count.
+Receipts: `/Users/sawyer/Code/sawyer-design/working-cache/rhino-9-implementation-261201/`
+(`r7-parity.json`, `r9-parity.json`, `b1-r7-component.json`, `b1-r9-component.json`,
+`b1-z-rhino7.json`, `b1-z-rhino9.json`).
 ## Test plan once wired
 
 - [ ] Unconnect `attractor_pt` → uniform cells of size ≈ `cell_size`.
