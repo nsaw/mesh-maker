@@ -3,7 +3,7 @@
 
 It solves the cushion membrane on a fixed physical lattice, so raw heights agree (to normalization rounding) at
 coincident nodes of different grids; with the pillow off the pass is untouched. Runs the
-component in CPython through scripts/native_relief_host.py, which cannot replace the Rhino 7
+component in CPython through scripts/native_relief_host.py, which cannot replace the Rhino 9
 check in grasshopper/README.md."""
 from pathlib import Path
 import sys

@@ -153,9 +153,9 @@ current. Its source is `grasshopper/components/MeshCraftRelief.cs`. Site generat
 Lloyd relaxation (node-in-code Voronoi) stay in Python.
 
 `scripts/rhino-native-relief-dll-parity.py` is the parity gate. It runs the component in
-Rhino 7 twice per layout, once on the Python pass and once on the DLL, and requires identical
-heights bit for bit. On 2026-11-14 (Rhino 7.38, M3) it passed on all seven layouts, 106,585
-nodes. `grasshopper/rhino-native-relief-dll-parity.json` is that run's raw output, for the build
+Rhino 9 twice per layout, once on the Python pass and once on the DLL, and requires identical
+heights bit for bit. On 2026-12-01 (Rhino 9.1) it passed on all seven layouts, 106,585 nodes.
+`grasshopper/rhino-native-relief-dll-parity.json` is the raw output of the 2026-11-14 run on the legacy host (M3), for the build
 with md5 `e3d25730ed5f007ba33dd6043c08c6f9`, compiled from a scratch copy and deployed unchanged. It covered both
 polarities, pillow on and off, four profiles, and cells deep enough that `v > 1`. Timings below are
 the component script alone, as the gate executes it, without Grasshopper's solve overhead:
@@ -172,9 +172,9 @@ GhPython component with the current source in a fresh document, solves four layo
 nothing by path, so it checks the installed copy the component finds by name, and it fails unless
 exactly one `MeshCraftNoise` assembly is loaded and its `Version` matches. Its timings are whole
 Grasshopper solves (0.2-0.5 s per layout after the first, which takes about 1 s), so they run above the
-script-only figures in the table. On 2026-11-16
-(Rhino 7.38) it passed on all four layouts against the Libraries copy, md5
-`e3d25730ed5f007ba33dd6043c08c6f9`; `grasshopper/rhino-native-relief-component.json` is the raw output.
+script-only figures in the table. On 2026-12-01
+(Rhino 9.1) it passed on all four layouts against the 9.0 Libraries copy;
+`grasshopper/rhino-native-relief-component.json` is the raw output of the 2026-11-16 run on the legacy host (md5 `e3d25730…`).
 
 The component's `Message` shows which pass ran: `DLL`, or `Python (...)` with the reason.
 The Python pass runs in each of these cases:
@@ -193,8 +193,7 @@ fails whenever either changes without them. After such a change:
 3. Run the parity gate.
 4. Put the new hash (printed by the test) in both strings.
 5. Deploy.
-6. With Rhino 7 closed, run the component test. It starts a fresh Rhino 7, which loads the new DLL.
-7. In Rhino 9, run `scripts/rhino9-native-relief-gates.py` (both gates, Rhino stays open).
+6. Restart Rhino 9 so it loads the new DLL, then run `scripts/rhino9-native-relief-gates.py` (both gates, Rhino stays open).
 
 Build with the .NET SDK, `netstandard2.0`, from the project file beside the sources
 (`sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/ghpy/scripts/MeshCraftNoise.csproj`, which
@@ -208,10 +207,11 @@ cd /Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/g
 
 Do not build it with Mono's `mcs`. On 2026-12-01 every `mcs` 6.14.1 build that included
 `MeshCraftNoise.cs` failed to load in Rhino 9 with `0x8007000C`; the `netstandard2.0` build of the
-same sources (sha256 `111f7ed5…`, deterministic) loads in Rhino 7.38 and Rhino 9.1. Keep the
+same sources (sha256 `111f7ed5…`, deterministic) loads in Rhino 9.1. Keep the
 assembly name `MeshCraftNoise`; the component loads it by that name.
 
-Then run the gate on that build. Rhino 7 (no Rhino 7 open; a running Rhino 9 does not block it):
+Then run the gate on that build in a fresh Rhino 9 session, before any Grasshopper definition has
+loaded `MeshCraftNoise` by name (a session that already loaded it keeps that copy):
 
 ```bash
 MESHCRAFT_DLL=/Users/sawyer/Code/sawyer-design/working-cache/meshcraft-dll-build/out/MeshCraftNoise.dll \
@@ -219,33 +219,23 @@ MESHCRAFT_DLL=/Users/sawyer/Code/sawyer-design/working-cache/meshcraft-dll-build
   /Users/sawyer/Code/mesh-maker/scripts/rhino-native-relief-dll-parity.py /tmp/parity.json 900
 ```
 
-Copy the result over all four installed copies: `rhino/grasshopper/`, `rhino/grasshopper/ghpy/`,
-and the Grasshopper `Libraries` folder of Rhino 7 and of Rhino 9
-(`~/Library/Application Support/McNeel/Rhinoceros/{7.0,9.0}/Plug-ins/Grasshopper (b45a29b1-…)/Libraries/`).
-Move the replaced DLLs to the Trash, never delete them. A running Rhino keeps the DLL it loaded, so restart any open session. Run the component test
-with Rhino 7 closed:
+Copy the result over all three installed copies: `rhino/grasshopper/`, `rhino/grasshopper/ghpy/`
+and Rhino 9's Grasshopper `Libraries` folder
+(`~/Library/Application Support/McNeel/Rhinoceros/9.0/Plug-ins/Grasshopper (b45a29b1-…)/Libraries/`).
+Move the replaced DLLs to the Trash, never delete them. A running Rhino keeps the DLL it loaded, so restart
+Rhino 9, then run both gates inside it with `scripts/rhino9-native-relief-gates.py`; it never quits Rhino 9:
 
 ```bash
 ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh \
-  /Users/sawyer/Code/mesh-maker/scripts/rhino-native-relief-component.py /tmp/component.json 500
-```
-
-**Rhino 9.** Run both gates inside the open Rhino 9, after deploying, with
-`scripts/rhino9-native-relief-gates.py`; it never quits Rhino 9:
-
-```bash
-~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh --rhino 9 \
   /Users/sawyer/Code/mesh-maker/scripts/rhino9-native-relief-gates.py /tmp/rhino9-gates.json 900
 ```
 
 On 2026-12-01 (Rhino 9.1.26315.13002, build `111f7ed5…`) the parity gate passed on all seven layouts,
 106,585 nodes, and the component test passed on all four layouts against the 9.0 Libraries copy.
-Rhino 7.38 passed both on the same bytes. The heights are bit-identical to the Python pass within each
-host but not across hosts: on the defaults preset 10,567 of 10,880 nodes differ between Rhino 7 and
-Rhino 9 by at most 1.67e-14 of the normalized depth, with identical bounds, grid and node count.
+The heights are bit-identical to the Python pass. Legacy definitions: a relief solved on the legacy host
+differs from Rhino 9 by at most 1.67e-14 of the normalized depth, with identical bounds, grid and node count.
 Receipts: `/Users/sawyer/Code/sawyer-design/working-cache/rhino-9-implementation-261201/`
-(`r7-parity.json`, `r9-parity.json`, `b1-r7-component.json`, `b1-r9-component.json`,
-`b1-z-rhino7.json`, `b1-z-rhino9.json`).
+(`r9-parity.json`, `b1-r9-component.json`, `b1-z-rhino9.json` and their legacy twins).
 
 ---
 

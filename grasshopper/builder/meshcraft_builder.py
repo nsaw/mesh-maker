@@ -1,10 +1,10 @@
 #! python 2
 # -*- coding: utf-8 -*-
 # GHPython builder — MESHCRAFT Grasshopper Node
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # HOW TO USE:
-#   1. Open Rhino 7, run the Grasshopper command to open GH editor
+#   1. Open Rhino 9, run the Grasshopper command to open GH editor
 #   2. Drop a GHPython component on the blank canvas
 #   3. Double-click it, paste this entire script
 #   4. Add two inputs to the component:
@@ -70,7 +70,7 @@ try:
     NOISE_SCRIPT = """#! python 2
 # -*- coding: utf-8 -*-
 # GHPython component script — MeshCraft | Noise
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Inputs:  noise_type, seed, frequency, octaves, persistence, lacunarity,
 #          distortion, gabor_angle, gabor_bw, mesh_x, mesh_y, resolution
@@ -1888,7 +1888,7 @@ else:
     SHAPE_SCRIPT = """#! python 2
 # -*- coding: utf-8 -*-
 # GHPython component script — MeshCraft | Shape
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Inputs:  z_values (list), cols (int), rows (int), mesh_x (float), mesh_y (float),
 #          amplitude, peak_exp, valley_exp, valley_floor,
@@ -1947,7 +1947,7 @@ rows = rows_i
     SMOOTH_SCRIPT = """#! python 2
 # -*- coding: utf-8 -*-
 # GHPython component script: MeshCraft | Smooth
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 # Inputs: pts (list of Point3d), cols, rows, smooth_radius_in (Gaussian sigma, inches)
 # Outputs: pts (list of Point3d)
 import math
@@ -2072,7 +2072,7 @@ if sigma > 0.0 and any(p.Z != pts[0].Z for p in pts):
 
     PRESETS_SCRIPT = """#! python 2
 # GHPython component script — MeshCraft | Presets
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Inputs:  preset (str) — name of preset to load
 # Outputs: noise_type, frequency, amplitude, invert, peak_exp, valley_exp,

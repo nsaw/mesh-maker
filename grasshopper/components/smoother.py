@@ -1,7 +1,7 @@
 #! python 2
 # -*- coding: utf-8 -*-
 # GHPython component script: MeshCraft | Smooth
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 # Inputs: pts (list of Point3d), cols, rows, smooth_radius_in (Gaussian sigma, inches)
 # Outputs: pts (list of Point3d)
 import math

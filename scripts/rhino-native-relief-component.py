@@ -1,5 +1,5 @@
 #! python 2
-"""Rhino 7 end-to-end test of MeshCraft | Voronoi Relief (native) as a real GhPython component.
+"""Rhino 9 end-to-end test of MeshCraft | Voronoi Relief (native) as a real GhPython component.
 
 Builds the component in a fresh GH_Document with the current source and the wiring guide's 24
 inputs, solves it, and reads the component's own Message, outputs and timing. Every layout must
@@ -7,7 +7,7 @@ show Message 'DLL' with no runtime errors, and its z_values must equal, bit for 
 source run with the CLR hidden (the pure Python height pass). Unlike
 scripts/rhino-native-relief-dll-parity.py, nothing is loaded by path here: the component resolves
 MeshCraftNoise.dll by name, so this checks the installed copy Grasshopper actually uses. Run it
-with Rhino closed, after deploying a rebuilt DLL:
+in Rhino 9 after deploying a rebuilt DLL and restarting Rhino 9:
 
   ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh \\
     scripts/rhino-native-relief-component.py /tmp/component.json 500
@@ -15,12 +15,11 @@ with Rhino closed, after deploying a rebuilt DLL:
 Saves nothing."""
 import json, os, re, sys, time, hashlib, traceback
 import clr, System, Rhino
-# Rhino 9: on a cold start ghpythonlib's fallback joins the GhPython.gha path with a Windows backslash and
+# On a cold start ghpythonlib's fallback joins the GhPython.gha path with a Windows backslash and
 # the import fails behind a modal dialog (2026-12-01). Loading the assembly by absolute path first avoids it.
 _GHPY9 = ('/Applications/Rhino 9.app/Contents/Frameworks/RhCore.framework/Versions/A/Resources/'
           'ManagedPlugIns/GrasshopperPlugin.rhp/Components/GhPython.gha')
-if int(str(Rhino.RhinoApp.Version).split('.')[0]) >= 9 and os.path.exists(_GHPY9):
-    clr.AddReferenceToFileAndPath(_GHPY9)
+clr.AddReferenceToFileAndPath(_GHPY9)
 import ghpythonlib.components  # needs clr; imported before any pass hides it
 import Grasshopper
 from Grasshopper.Kernel import GH_Document, GH_ParameterSide, GH_ParamAccess, GH_RuntimeMessageLevel, GH_SolutionMode
@@ -161,4 +160,3 @@ try:
 except Exception:
     r['error'] = traceback.format_exc()
 f = open(OUT, 'w'); f.write(json.dumps(r, indent=1) + '\n'); f.close()
-Rhino.RhinoApp.RunScript("_-Exit _No", False)

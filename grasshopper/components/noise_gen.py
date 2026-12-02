@@ -1,7 +1,7 @@
 #! python 2
 # -*- coding: utf-8 -*-
 # GHPython component script — MeshCraft | Noise
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Inputs:  noise_type, seed, frequency, octaves, persistence, lacunarity,
 #          distortion, gabor_angle, gabor_bw, mesh_x, mesh_y, resolution
