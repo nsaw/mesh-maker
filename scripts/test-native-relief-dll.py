@@ -6,7 +6,7 @@ when the DLL's Version equals RELIEF_DLL_VERSION. This checks, in CPython with s
 modules, that the component falls back to its Python pass without a CLR, with a DLL lacking
 MeshCraftRelief, and with a stale DLL; that a current DLL receives the relaxed sites and the
 clamped inputs and its heights become the output unchanged; and that the C# source carries
-the same version string. Bit parity of the C# itself needs Rhino 7: scripts/rhino-native-relief-dll-parity.py."""
+the same version string. Bit parity of the C# itself needs Rhino 9: scripts/rhino-native-relief-dll-parity.py."""
 from pathlib import Path
 import hashlib
 import re

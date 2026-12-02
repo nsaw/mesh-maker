@@ -1,7 +1,7 @@
 #! python 2
 # -*- coding: utf-8 -*-
 # GHPython component script — MeshCraft | Shape
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Inputs:  z_values (list), cols (int), rows (int), mesh_x (float), mesh_y (float),
 #          amplitude, peak_exp, valley_exp, valley_floor,

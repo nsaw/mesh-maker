@@ -75,7 +75,7 @@ const builderSrc = readFileSync(resolve(ROOT, 'grasshopper/builder/meshcraft_bui
 const noiseGenSrc = readFileSync(resolve(ROOT, 'grasshopper/components/noise_gen.py'), 'utf8');
 const presetsSrc = readFileSync(resolve(ROOT, 'grasshopper/components/presets.py'), 'utf8');
 
-// Rhino 7 executes this file with Python 2, which requires an encoding cookie
+// Rhino runs this file in IronPython 2.7, which requires an encoding cookie
 // before parsing the Unicode comments and embedded component sources.
 assert(/^#.*coding[:=]\s*utf-8/m.test(builderSrc.split('\n').slice(0, 2).join('\n')),
   'builder declares UTF-8 within its first two lines');

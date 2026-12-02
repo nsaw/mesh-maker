@@ -1,6 +1,6 @@
 #! python 2
 # GHPython component script — MeshCraft | Presets
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Inputs:  preset (str) — name of preset to load
 # Outputs: noise_type, frequency, amplitude, invert, peak_exp, valley_exp,

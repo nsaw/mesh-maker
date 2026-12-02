@@ -109,7 +109,7 @@ Native `.gh` artifacts live outside this repository at
 `/Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/meshcraft-repo/`.
 The Python components, builder and parity test remain here. Regenerate with the current
 builder into `meshcraft_builder.gh` in that folder after input changes, then open the saved
-definition in Rhino 9 (or Rhino 7 when a request names it) and confirm one preset generates.
+definition in Rhino 9 and confirm one preset generates.
 All MeshCraft definitions in that folder were reopened and solved in Rhino 9.1 on 2026-12-01; see
 `~/.claude/skills/rhino-grasshopper-ghpython/references/grasshopper-definition-compatibility.md`. Passing text/value parity does not
 clear that runtime gate. The move preserves historical bytes and does not certify that the

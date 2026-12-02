@@ -1,104 +1,104 @@
 {
- "loaded_dll": "/Users/sawyer/Library/Application Support/McNeel/Rhinoceros/7.0/Plug-ins/Grasshopper (b45a29b1-4343-4035-989e-044e8580d9cf)/Libraries/MeshCraftNoise.dll", 
  "loaded_version": "v24-lattice-membrane-07d522836b69-50f49e16b04a", 
+ "rhino": "9.1.26315.13002", 
+ "loaded_assemblies": [
+  "/Users/sawyer/Library/Application Support/McNeel/Rhinoceros/9.0/Plug-ins/Grasshopper (b45a29b1-4343-4035-989e-044e8580d9cf)/Libraries/MeshCraftNoise.dll"
+ ], 
  "layouts": [
   {
-   "nodes": 10880, 
-   "label": "defaults 24x36", 
-   "python_path": "Python (no CLR)", 
-   "message": "DLL", 
-   "ok": true, 
    "warnings": [], 
-   "bit_identical_to_python_pass": true, 
-   "gh_solve_s": 0.6655120849609375, 
-   "cols": [
-    85
-   ], 
-   "sites": 94, 
-   "cells": 94, 
-   "worst": 0.0, 
-   "z_min": 0.0, 
-   "z_max": 1.0, 
-   "python_pass_s": 4.1826171875, 
    "rows": [
     128
    ], 
-   "errors": []
+   "worst": 0.0, 
+   "sites": 94, 
+   "cells": 94, 
+   "python_path": "Python (no CLR)", 
+   "label": "defaults 24x36", 
+   "nodes": 10880, 
+   "z_max": 1.0, 
+   "cols": [
+    85
+   ], 
+   "message": "DLL", 
+   "z_min": 0.0, 
+   "errors": [], 
+   "bit_identical_to_python_pass": true, 
+   "gh_solve_s": 0.2251739501953125, 
+   "python_pass_s": 5.8622970581054688, 
+   "ok": true
   }, 
   {
-   "nodes": 9409, 
-   "label": "pillow pockets 24x24 res 97", 
-   "python_path": "Python (no CLR)", 
-   "message": "DLL", 
-   "ok": true, 
    "warnings": [], 
-   "bit_identical_to_python_pass": true, 
-   "gh_solve_s": 0.189056396484375, 
-   "cols": [
+   "rows": [
     97
    ], 
+   "worst": 0.0, 
    "sites": 49, 
    "cells": 49, 
-   "worst": 0.0, 
-   "z_min": 0.0, 
-   "z_max": 1.0, 
-   "python_pass_s": 4.9270401000976563, 
-   "rows": [
-    97
-   ], 
-   "errors": []
-  }, 
-  {
+   "python_path": "Python (no CLR)", 
+   "label": "pillow pockets 24x24 res 97", 
    "nodes": 9409, 
-   "label": "rich domes 24x24 res 97", 
-   "python_path": "Python (no CLR)", 
-   "message": "DLL", 
-   "ok": true, 
-   "warnings": [], 
-   "bit_identical_to_python_pass": true, 
-   "gh_solve_s": 0.17655181884765625, 
+   "z_max": 0.99999999999999989, 
    "cols": [
     97
    ], 
-   "sites": 38, 
-   "cells": 38, 
-   "worst": 0.0, 
+   "message": "DLL", 
    "z_min": 0.0, 
-   "z_max": 0.99999999999999989, 
-   "python_pass_s": 4.704833984375, 
-   "rows": [
-    97
-   ], 
-   "errors": []
+   "errors": [], 
+   "bit_identical_to_python_pass": true, 
+   "gh_solve_s": 0.1678314208984375, 
+   "python_pass_s": 5.9171981811523438, 
+   "ok": true
   }, 
   {
-   "nodes": 65536, 
-   "label": "rich pockets res 256", 
-   "python_path": "Python (no CLR)", 
-   "message": "DLL", 
-   "ok": true, 
    "warnings": [], 
-   "bit_identical_to_python_pass": true, 
-   "gh_solve_s": 0.41347503662109375, 
-   "cols": [
-    256
+   "rows": [
+    97
    ], 
+   "worst": 0.0, 
    "sites": 38, 
    "cells": 38, 
-   "worst": 0.0, 
+   "python_path": "Python (no CLR)", 
+   "label": "rich domes 24x24 res 97", 
+   "nodes": 9409, 
+   "z_max": 0.99999999999999989, 
+   "cols": [
+    97
+   ], 
+   "message": "DLL", 
    "z_min": 0.0, 
-   "z_max": 1.0, 
-   "python_pass_s": 15.948341369628906, 
+   "errors": [], 
+   "bit_identical_to_python_pass": true, 
+   "gh_solve_s": 0.15674591064453125, 
+   "python_pass_s": 7.196014404296875, 
+   "ok": true
+  }, 
+  {
+   "warnings": [], 
    "rows": [
     256
    ], 
-   "errors": []
+   "worst": 0.0, 
+   "sites": 38, 
+   "cells": 38, 
+   "python_path": "Python (no CLR)", 
+   "label": "rich pockets res 256", 
+   "nodes": 65536, 
+   "z_max": 1.0, 
+   "cols": [
+    256
+   ], 
+   "message": "DLL", 
+   "z_min": 0.0, 
+   "errors": [], 
+   "bit_identical_to_python_pass": true, 
+   "gh_solve_s": 0.46504974365234375, 
+   "python_pass_s": 22.329208374023438, 
+   "ok": true
   }
  ], 
- "loaded_assemblies": [
-  "/Users/sawyer/Library/Application Support/McNeel/Rhinoceros/7.0/Plug-ins/Grasshopper (b45a29b1-4343-4035-989e-044e8580d9cf)/Libraries/MeshCraftNoise.dll"
- ], 
  "passed": true, 
- "loaded_md5": "e3d25730ed5f007ba33dd6043c08c6f9", 
- "rhino": "7.38.24338.17002"
+ "loaded_md5": "e49d19d35577fa1898766dd9eeb73ec4", 
+ "loaded_dll": "/Users/sawyer/Library/Application Support/McNeel/Rhinoceros/9.0/Plug-ins/Grasshopper (b45a29b1-4343-4035-989e-044e8580d9cf)/Libraries/MeshCraftNoise.dll"
 }

@@ -1,7 +1,7 @@
 #! python 2
 # -*- coding: utf-8 -*-
 # GhPython component script -- MeshCraft | Voronoi Relief (native) -- V2
-# Runtime: IronPython 2.7 (Rhino 7)
+# Runtime: IronPython 2.7 (legacy GhPython component, Rhino 9)
 #
 # Generates a Voronoi cell relief using REAL Rhino geometry (not a per-pixel
 # distance-field sampler like the web app). Produces:
@@ -734,7 +734,7 @@ site_coordinate_scale = max([1.0] + [abs(v) for p in site_positions for v in p])
 # Compiled height pass. MeshCraftRelief in MeshCraftNoise.dll (source:
 # grasshopper/components/MeshCraftRelief.cs) reproduces everything below, from the inradius
 # pass through renormalization, with the same operation order, so its output is bit-identical
-# (scripts/rhino-native-relief-dll-parity.py checks that in Rhino 7). It is used only when its
+# (scripts/rhino-native-relief-dll-parity.py checks that in Rhino 9). It is used only when its
 # Version equals RELIEF_DLL_VERSION; a missing, stale or failing DLL falls back to the Python
 # pass. The version ends in the first 12 hex digits of the SHA-256 of this file's height pass
 # (from the inradius proxy through renormalization, as scripts/test-native-relief-dll.py

@@ -1,10 +1,11 @@
 #! python 2
-"""Rhino 7 bit-parity gate for MeshCraftRelief (grasshopper/components/MeshCraftRelief.cs).
+"""Rhino 9 bit-parity gate for MeshCraftRelief (grasshopper/components/MeshCraftRelief.cs).
 
-Runs grasshopper/components/voronoi_relief_native.py twice per layout inside Rhino 7 with real
+Runs grasshopper/components/voronoi_relief_native.py twice per layout inside Rhino 9 with real
 node-in-code Voronoi: once with the CLR import hidden (the Python height pass) and once as
 installed (the DLL), and requires identical heights at every node. Run it after rebuilding the
-DLL and before deploying it:
+DLL and before deploying it, in a fresh Rhino 9 session (a session that already loaded
+MeshCraftNoise by name keeps that copy):
 
   MESHCRAFT_DLL=/path/to/MeshCraftNoise.dll \\
     ~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh \\
@@ -15,12 +16,11 @@ layout's node count, identity, worst difference and both timings, and 'passed'."
 import json, os, sys, time, traceback, clr
 import System
 import Rhino
-# Rhino 9: on a cold start ghpythonlib's fallback joins the GhPython.gha path with a Windows backslash and
+# On a cold start ghpythonlib's fallback joins the GhPython.gha path with a Windows backslash and
 # the import fails behind a modal dialog (2026-12-01). Loading the assembly by absolute path first avoids it.
 _GHPY9 = ('/Applications/Rhino 9.app/Contents/Frameworks/RhCore.framework/Versions/A/Resources/'
           'ManagedPlugIns/GrasshopperPlugin.rhp/Components/GhPython.gha')
-if int(str(Rhino.RhinoApp.Version).split('.')[0]) >= 9 and os.path.exists(_GHPY9):
-    clr.AddReferenceToFileAndPath(_GHPY9)
+clr.AddReferenceToFileAndPath(_GHPY9)
 import ghpythonlib.components  # imported now: it needs clr, which run() hides for the Python pass
 OUT = os.environ.get('RHINO_PROBE_OUT', '/tmp/meshcraft-relief-dll-parity.json')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__ if '__file__' in globals() else sys.argv[0])))
@@ -91,4 +91,3 @@ except Exception:
 handle = open(OUT, 'w')
 handle.write(json.dumps(result, indent=1))
 handle.close()
-Rhino.RhinoApp.RunScript('_-Exit _No', False)

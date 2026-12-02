@@ -208,7 +208,7 @@ Each tool has cutting data for all three material profiles (General, MDF, Hardwo
 
 ---
 
-## Grasshopper / Rhino 9 and Rhino 7
+## Grasshopper / Rhino 9
 
 The Python components and builder stay in this Git repository. The native definitions live in Sawyer Design's local library:
 
@@ -233,7 +233,7 @@ These preserved definitions belong to the repository branch. The separate `mesh-
 
 [Component scripts](grasshopper/components/) are the canonical GhPython source. The [builder](grasshopper/builder/meshcraft_builder.py) embeds the Noise, Shape, Smooth and Presets components. Its generated canvas wires Noise through Shape to Smooth and leaves preset outputs unwired. It produces points; add the mesh/surface construction appropriate to the consuming definition. The current builder uses Python components and does not load `MeshCraftNoise.dll`.
 
-1. Open Rhino 9 (or Rhino 7 when a request names it) and Grasshopper. The builder's components are legacy GhPython (IronPython 2.7), which both hosts run.
+1. Open Rhino 9 and Grasshopper. The builder's components are legacy GhPython (IronPython 2.7), which Rhino 9 runs.
 2. Paste the complete builder script into a GhPython component with `run` and `save_path` inputs and an `a` output.
 3. Set `save_path` to the library's `meshcraft-repo/meshcraft_builder.gh` path above and set `run` true.
 4. Inspect the log, open the saved definition and wire a preset's outputs to the matching component inputs.
