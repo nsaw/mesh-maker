@@ -15,6 +15,12 @@ with Rhino closed, after deploying a rebuilt DLL:
 Saves nothing."""
 import json, os, re, sys, time, hashlib, traceback
 import clr, System, Rhino
+# Rhino 9: on a cold start ghpythonlib's fallback joins the GhPython.gha path with a Windows backslash and
+# the import fails behind a modal dialog (2026-12-01). Loading the assembly by absolute path first avoids it.
+_GHPY9 = ('/Applications/Rhino 9.app/Contents/Frameworks/RhCore.framework/Versions/A/Resources/'
+          'ManagedPlugIns/GrasshopperPlugin.rhp/Components/GhPython.gha')
+if int(str(Rhino.RhinoApp.Version).split('.')[0]) >= 9 and os.path.exists(_GHPY9):
+    clr.AddReferenceToFileAndPath(_GHPY9)
 import ghpythonlib.components  # needs clr; imported before any pass hides it
 import Grasshopper
 from Grasshopper.Kernel import GH_Document, GH_ParameterSide, GH_ParamAccess, GH_RuntimeMessageLevel, GH_SolutionMode

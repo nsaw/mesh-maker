@@ -208,7 +208,7 @@ Each tool has cutting data for all three material profiles (General, MDF, Hardwo
 
 ---
 
-## Grasshopper / Rhino 7
+## Grasshopper / Rhino 9 and Rhino 7
 
 The Python components and builder stay in this Git repository. The native definitions live in Sawyer Design's local library:
 
@@ -233,13 +233,13 @@ These preserved definitions belong to the repository branch. The separate `mesh-
 
 [Component scripts](grasshopper/components/) are the canonical GhPython source. The [builder](grasshopper/builder/meshcraft_builder.py) embeds the Noise, Shape, Smooth and Presets components. Its generated canvas wires Noise through Shape to Smooth and leaves preset outputs unwired. It produces points; add the mesh/surface construction appropriate to the consuming definition. The current builder uses Python components and does not load `MeshCraftNoise.dll`.
 
-1. Open Rhino 7 and Grasshopper.
+1. Open Rhino 9 (or Rhino 7 when a request names it) and Grasshopper. The builder's components are legacy GhPython (IronPython 2.7), which both hosts run.
 2. Paste the complete builder script into a GhPython component with `run` and `save_path` inputs and an `a` output.
 3. Set `save_path` to the library's `meshcraft-repo/meshcraft_builder.gh` path above and set `run` true.
 4. Inspect the log, open the saved definition and wire a preset's outputs to the matching component inputs.
 5. Confirm one preset generates before using the result in a project. Preserve known-good native artifacts before deliberately replacing them.
 
-The saved `.gh` files contain embedded scripts. Updating Python source does not update an existing definition. Run `npm run test:gh-parity` from this repository to compare the builder's Noise, Presets, Shape and Smooth scripts with their canonical sources and its preset values with the web table. It also compares the physical Gaussian kernels using a Python host stub. These checks do not execute Rhino or certify the native Shape component against the web stock/backing model. Input changes also require a native Rhino 7 regeneration and reopen check.
+The saved `.gh` files contain embedded scripts. Updating Python source does not update an existing definition. Run `npm run test:gh-parity` from this repository to compare the builder's Noise, Presets, Shape and Smooth scripts with their canonical sources and its preset values with the web table. It also compares the physical Gaussian kernels using a Python host stub. These checks do not execute Rhino or certify the native Shape component against the web stock/backing model. Input changes also require a native regeneration and reopen check in Rhino 9.
 
 The migration preserved the historical definitions and previews unchanged. Slice 3 deliberately regenerates the builder definition, preserving its historical preimage and recording the current source and native checks in the library regeneration receipt. The separate historical `mesh-maker.gh` stays unchanged. Native Shape output does not implement the web stock/backing contract. Native hosts and baked project geometry belong to the consuming Sawyer Design project. Nick's integrated Rhino master remains owner-controlled.
 

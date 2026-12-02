@@ -166,7 +166,7 @@ meshcraft/
 The two native `.gh` artifacts live in
 `/Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/meshcraft-repo/`.
 Current Python sources and parity tests stay here. Read that folder's README before
-regenerating artifacts in Rhino 7. The separate DLL work-in-progress branch remains in
+regenerating artifacts in Rhino 9 (Rhino 7 when a request names it). The separate DLL work-in-progress branch remains in
 the parent Grasshopper library.
 
 `voronoi_relief_native.py` hands its height pass to `MeshCraftRelief` in `MeshCraftNoise.dll`
@@ -175,7 +175,7 @@ Python pass. `grasshopper/components/MeshCraftRelief.cs` is that class's only so
 line-for-line port. A change to the native height pass has two landing sites: the Python and the C#.
 Bump both version strings, rebuild with the command in `grasshopper/VORONOI_RELIEF_NATIVE.md`,
 and confirm bit parity with `scripts/rhino-native-relief-dll-parity.py` in Rhino 7 before
-deploying. After deploying, `scripts/rhino-native-relief-component.py` solves the component in a real
+deploying. After deploying, `scripts/rhino9-native-relief-gates.py` runs both gates in Rhino 9, and `scripts/rhino-native-relief-component.py` solves the component in a real
 Grasshopper document against the installed DLL. `npm run test:native-relief-dll` checks the wiring and fails when the ported source
 changes without a version bump. It cannot check the C# arithmetic.
 
