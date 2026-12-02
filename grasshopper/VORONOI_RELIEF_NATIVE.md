@@ -193,7 +193,8 @@ fails whenever either changes without them. After such a change:
 3. Run the parity gate.
 4. Put the new hash (printed by the test) in both strings.
 5. Deploy.
-6. With Rhino closed, run the component test. It starts a fresh Rhino, which loads the new DLL.
+6. With Rhino 7 closed, run the component test. It starts a fresh Rhino 7, which loads the new DLL.
+7. In Rhino 9, run `scripts/rhino9-native-relief-gates.py` (both gates, Rhino stays open).
 
 Build with the .NET SDK, `netstandard2.0`, from the project file beside the sources
 (`sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/ghpy/scripts/MeshCraftNoise.csproj`, which
@@ -229,9 +230,6 @@ with Rhino 7 closed:
   /Users/sawyer/Code/mesh-maker/scripts/rhino-native-relief-component.py /tmp/component.json 500
 ```
 
----
-
-
 **Rhino 9.** Run both gates inside the open Rhino 9, after deploying, with
 `scripts/rhino9-native-relief-gates.py`; it never quits Rhino 9:
 
@@ -248,6 +246,9 @@ Rhino 9 by at most 1.67e-14 of the normalized depth, with identical bounds, grid
 Receipts: `/Users/sawyer/Code/sawyer-design/working-cache/rhino-9-implementation-261201/`
 (`r7-parity.json`, `r9-parity.json`, `b1-r7-component.json`, `b1-r9-component.json`,
 `b1-z-rhino7.json`, `b1-z-rhino9.json`).
+
+---
+
 ## Test plan once wired
 
 - [ ] Unconnect `attractor_pt` → uniform cells of size ≈ `cell_size`.

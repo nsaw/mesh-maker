@@ -26,9 +26,14 @@ for name, rel in (("parity", "rhino-native-relief-dll-parity.py"), ("component",
     src = open(path).read()
     hits = [e for e in EXITS if e in src]
     assert len(hits) == 1 and src.count(hits[0]) == 1, "the exit line in %s changed; refusing to run it" % rel
-    os.environ["RHINO_PROBE_OUT"] = OUT[:-5] + "-" + name + ".json"
+    os.environ["RHINO_PROBE_OUT"] = os.path.splitext(OUT)[0] + "-" + name + ".json"
     os.environ["MESHCRAFT_DLL"] = LIB
     exec(compile(src.replace(hits[0], "pass"), path, "exec"), {"__file__": path, "__name__": "__main__"})
     result = json.load(open(os.environ["RHINO_PROBE_OUT"]))
     summary[name] = {"passed": result.get("passed"), "error": result.get("error"), "file": os.environ["RHINO_PROBE_OUT"]}
+os.environ.pop("MESHCRAFT_DLL", None)  # the Rhino 9 process outlives this run; leave no override behind
+summary["passed"] = all(v["passed"] is True for v in summary.values())
 f = open(OUT, "w"); f.write(json.dumps(summary, indent=1)); f.close()
+if not summary["passed"]:
+    # Raise so rhino-run.sh's receipt says error and the launcher exits non-zero.
+    raise RuntimeError("native relief gates failed: %s" % json.dumps(summary))
