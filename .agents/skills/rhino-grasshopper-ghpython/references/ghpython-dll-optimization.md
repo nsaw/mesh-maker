@@ -2,7 +2,7 @@
 
 ## Hard-Won Lessons from the MeshCraft Optimization
 
-This reference documents critical GhPython behaviors and the compiled DLL pattern for eliminating IronPython bottlenecks in Grasshopper. Everything here was verified empirically in Rhino 7 / Grasshopper on macOS.
+This reference documents critical GhPython behaviors and the compiled DLL pattern for eliminating IronPython bottlenecks in Grasshopper. It was first verified empirically in Grasshopper on macOS under the legacy host; the DLL build, load and parity results below were re-run in Rhino 9.1 on 2026-12-01.
 
 ---
 
@@ -130,25 +130,24 @@ GhPython wrapper (thin I/O layer)
 ### Compiling on macOS
 
 ```bash
-# MeshCraftNoise.dll: .NET SDK build, netstandard2.0, loads in Rhino 7 (Mono) and Rhino 9 (.NET 10)
+# MeshCraftNoise.dll: .NET SDK build, netstandard2.0, loads in Rhino 9 (.NET 10)
 cd ~/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/ghpy/scripts
 ~/.dotnet/dotnet build MeshCraftNoise.csproj -c Release   # -> sawyer-design/working-cache/meshcraft-dll-build/out/
 ```
 
 Do not build MeshCraftNoise with Mono's `mcs`. On 2026-12-01 every `mcs` 6.14.1 build that included
 `MeshCraftNoise.cs` failed to load in Rhino 9 with `0x8007000C`, while the `netstandard2.0` build of the
-same two sources (`MeshCraftNoise.cs`, mesh-maker's `MeshCraftRelief.cs`) loaded in Rhino 7.38 and 9.1 and
-passed mesh-maker's `scripts/rhino-native-relief-dll-parity.py` bit for bit in both. The build is
+same two sources (`MeshCraftNoise.cs`, mesh-maker's `MeshCraftRelief.cs`) loaded in Rhino 9.1 and
+passed mesh-maker's `scripts/rhino-native-relief-dll-parity.py` bit for bit. The build is
 deterministic (sha256 `111f7ed5…` for the 2026-12-01 sources). Keep the assembly name `MeshCraftNoise`:
-the components load it by that name. A new helper DLL for Rhino 7 only may still use
-`mcs -target:library`; load it in Rhino 9 before relying on it there.
+the components load it by that name. Build any new helper DLL the same way (`netstandard2.0` with the
+.NET SDK) and load it in Rhino 9 before relying on it.
 
 ### DLL Deployment
 
 Copy the compiled DLL to ALL of these locations:
-1. GH Libraries folder of every Rhino that runs it (for `clr.AddReference("Name")` by name):
-   `~/Library/Application Support/McNeel/Rhinoceros/7.0/Plug-ins/Grasshopper (b45a29b1-...)/Libraries/`
-   and `~/Library/Application Support/McNeel/Rhinoceros/9.0/Plug-ins/Grasshopper (b45a29b1-...)/Libraries/`
+1. Rhino 9's GH Libraries folder (for `clr.AddReference("Name")` by name):
+   `~/Library/Application Support/McNeel/Rhinoceros/9.0/Plug-ins/Grasshopper (b45a29b1-...)/Libraries/`
 2. Next to the .gh file (fallback for `clr.AddReferenceToFileAndPath()`)
 3. Your source repo (for version control)
 

@@ -1,8 +1,9 @@
 # Grasshopper Geometry Orientation
 
-> **Verified against:** RhinoCommon / Grasshopper `7.38.24338.17002` (2026-07-28) by IL inspection
-> of the shipped assemblies. Re-verify after any Rhino upgrade with
-> `scripts/verify-rhino-claims.sh "/Applications/Rhino N.app"`; record anything that FAILs in the
+> **Verified against:** RhinoCommon / Grasshopper `9.1.26315.13002` (2026-12-01, re-run 2026-12-02) by IL
+> inspection of the shipped assemblies; first written 2026-07-28 against the legacy 7.38 assemblies.
+> Re-verify after any Rhino update with
+> `scripts/verify-rhino-claims.sh` (defaults to Rhino 9); record anything that FAILs in the
 > Version deltas table at the bottom rather than editing the prose.
 >
 > Adapted from [Cordyceps](https://github.com/brookstalley/cordyceps)
@@ -121,6 +122,6 @@ at raw struct behavior rather than component behavior.
 
 | Version | Difference |
 |---|---|
-| 7.x | Baseline. Cone component translate+flip verified in `SurfaceComponents.gha`; `Cone.ApexPoint == plane.Origin` verified in RhinoCommon. |
-| 8.x | Not installed on this Mac; not verified. |
-| 9.1.26315.13002 (Mac) | Cone component translate+flip still in `SurfaceComponents.gha` and `Cone.ApexPoint == plane.Origin` still in RhinoCommon (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`, 2026-12-01, PASS). Read from IL, not from a solved cone on the canvas. |
+| 9.1.26315.13002 (Mac) | Cone component translate+flip in `SurfaceComponents.gha` and `Cone.ApexPoint == plane.Origin` in RhinoCommon (`verify-rhino-claims.sh`, 2026-12-01 and 2026-12-02, PASS). Read from IL, not from a solved cone on the canvas. |
+
+Legacy definitions: the 7.38 assemblies showed the same cone behavior, so a definition built there orients identically in Rhino 9.

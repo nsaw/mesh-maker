@@ -2,18 +2,18 @@
 # Re-verifies factual claims made in this skill's grasshopper-*.md reference files
 # against a Rhino installation's SHIPPED assemblies (not docs, not upstream source).
 #
-# Usage: ./verify-rhino-claims.sh [/Applications/Rhino 7.app]
+# Usage: ./verify-rhino-claims.sh [/Applications/Rhino 9.app]
 #
 # Why this exists: the reference files deliberately keep version numbers out of their
 # prose so a Rhino upgrade does not require rewriting them. Instead, run this. Anything
 # that FAILs is a claim whose behavior changed -- record it in that file's
 # "Version deltas" table rather than silently editing the body.
 #
-# Requires: ikdasm + monodis (brew install mono)
+# Requires: ikdasm + monodis (brew install mono). They only disassemble IL; no Rhino code runs.
 
 set -uo pipefail
 
-APP="${1:-/Applications/Rhino 7.app}"
+APP="${1:-/Applications/Rhino 9.app}"
 RES="$APP/Contents/Frameworks/RhCore.framework/Versions/A/Resources"
 GHD="$RES/ManagedPlugIns/GrasshopperPlugin.rhp"
 RC="$RES/RhinoCommon.dll"
@@ -93,12 +93,12 @@ anydecl_has() {
 }
 
 # body_has_type <il-file> <MethodName> <type> -- true if the method branches on that GH_TypeLib type.
-# Rhino 7 compares System.Type fields (GH_TypeLib::t_rc_brep); Rhino 9 compares type GUIDs
-# (GH_TypeLib::id_rc_brep, measured on 9.1.26315.13002 on 2026-12-01). Pass the bare name: rc_brep.
+# Rhino 9 compares type GUIDs (GH_TypeLib::id_rc_brep, measured on 9.1.26315.13002 on 2026-12-01).
+# Pass the bare name: rc_brep.
 body_has_type() {
   local out
   out=$(body "$1" "$2") || return 1
-  [[ "$out" == *"GH_TypeLib::t_$3"* || "$out" == *"GH_TypeLib::id_$3"* ]]
+  [[ "$out" == *"GH_TypeLib::id_$3"* ]]
 }
 
 # body_has_type_any <il-file> <type> <Method...> -- body_has_type over several methods.
@@ -278,18 +278,11 @@ anydecl_has "$M" CreatePreviewMeshes 'm_mesh' \
   || check "GH_Brep preview mesh is cached in m_mesh" 0
 
 # AppendRenderGeometry is the IGH_RenderAwareData path that Custom Preview implements.
-# Rhino 7: it hardcodes MeshingParameters.Default when no mesh is cached, so no document setting applies.
 # Rhino 9 (9.1.26315.13002, 2026-12-01): GH_Brep, GH_Extrusion, GH_Surface and GH_SubD build the mesh
-# from GH_RenderArgs.MeshingParameters instead. Both are recorded in grasshopper-canvas-patterns.md,
-# "Version deltas". The check passes on whichever of the two known behaviors this build has, says
-# which, and fails only on a third behavior. (GetPreviewMeshes() merely returns the cached m_mesh.)
-if anydecl_has "$M" AppendRenderGeometry 'MeshingParameters::get_Default'; then
-  check "AppendRenderGeometry hardcodes MeshingParameters.Default (Rhino 7 behavior)" 1
-elif anydecl_has "$M" AppendRenderGeometry 'GH_RenderArgs::get_MeshingParameters'; then
-  check "AppendRenderGeometry meshes from GH_RenderArgs.MeshingParameters (Rhino 9 behavior, see Version deltas)" 1
-else
-  check "AppendRenderGeometry preview meshing matches a recorded behavior" 0
-fi
+# from GH_RenderArgs.MeshingParameters. (GetPreviewMeshes() merely returns the cached m_mesh.)
+anydecl_has "$M" AppendRenderGeometry 'GH_RenderArgs::get_MeshingParameters' \
+  && check "AppendRenderGeometry meshes from GH_RenderArgs.MeshingParameters" 1 \
+  || check "AppendRenderGeometry meshes from GH_RenderArgs.MeshingParameters" 0
 
 anydecl_has "$M" GetPreviewMeshes 'm_mesh' \
   && check "GetPreviewMeshes only returns the cached m_mesh" 1 \
@@ -302,7 +295,7 @@ anydecl_has "$M" DocumentAdded 'GH_DocumentServer' \
   || check "GH_DocumentServer.DocumentAdded hook exists (session-wide workaround)" 0
 
 # ---------------------------------------------------------------------------
-# GhPython write path  (grasshopper-canvas-patterns.md + the Rhino 7 MCP spike)
+# GhPython write path  (grasshopper-canvas-patterns.md)
 # ---------------------------------------------------------------------------
 GHP="$GHD/Components/GhPython.gha"
 if [ -f "$GHP" ]; then

@@ -1,0 +1,74 @@
+{
+ "ghcomp_names": {
+  "RemapNumbers": true, 
+  "BrepXBrep": true, 
+  "IsoTrim": false, 
+  "trees": true, 
+  "Remap": false, 
+  "BrepBrep": false, 
+  "Isotrim": true, 
+  "DeconstructBrep": true
+ }, 
+ "mesh_checks": {
+  "unify": 0, 
+  "volume": 32.987000000000002, 
+  "naked": null, 
+  "closed": true, 
+  "manifold": [
+   true, 
+   true, 
+   false
+  ]
+ }, 
+ "MeshLine_clr_Reference": {
+  "face_ids": [
+   3, 
+   554
+  ], 
+  "points": 2
+ }, 
+ "ClosestPoint_1arg": "Point3d", 
+ "Counter": {
+  "a": 2, 
+  "b": 1
+ }, 
+ "CreateHeadless": true, 
+ "CurveBrep_3arg": [
+  "bool", 
+  "Array[Curve]", 
+  "Array[Point3d]"
+ ], 
+ "RemapToPlaneSpace": [
+  "bool", 
+  "Point3d"
+ ], 
+ "Line_Direction_len": 5.0, 
+ "MeshLine_2arg_type": "Array[Point3d]", 
+ "transform_order": [
+  0.0, 
+  1.0, 
+  0.0
+ ], 
+ "CapPlanarHoles_returns": "Brep", 
+ "version": "9.1.26315.13002", 
+ "GetOutlines_sphere_r2": {
+  "closed": [
+   true
+  ], 
+  "bbox": [
+   -2.0, 
+   2.0, 
+   -2.0, 
+   2.0
+  ], 
+  "pts": [
+   25
+  ], 
+  "count": 1
+ }, 
+ "ipy": "2.7.120", 
+ "ClosestPoint_2arg": [
+  "int", 
+  "Point3d"
+ ]
+}

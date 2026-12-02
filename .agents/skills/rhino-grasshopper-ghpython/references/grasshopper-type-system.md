@@ -1,8 +1,10 @@
 # Grasshopper Type System and Conversions
 
-> **Verified against:** Grasshopper `7.38.24338.17002` (2026-07-28). **Every conversion row below
-> was read directly from `GH_Convert` IL in the shipped assembly** — none are taken on trust.
-> Re-verify with `scripts/verify-rhino-claims.sh "/Applications/Rhino N.app"`.
+> **Verified against:** Grasshopper `9.1.26315.13002` (2026-12-01, re-run 2026-12-02); first written
+> 2026-07-28 against the legacy 7.38 assemblies. **Every conversion row below was read directly from
+> `GH_Convert` IL in the shipped assembly**; none are taken on trust.
+> Re-verify after any Rhino update with
+> `scripts/verify-rhino-claims.sh` (defaults to Rhino 9).
 >
 > Adapted from [Cordyceps](https://github.com/brookstalley/cordyceps)
 > `Knowledge/TypeSystemGuide.md` (MIT, Copyright (c) 2026 Brooks Talley).
@@ -137,6 +139,6 @@ throwing.
 
 | Version | Difference |
 |---|---|
-| 7.x | Baseline. Every row above read from `GH_Convert` IL. |
-| 8.x | Not installed on this Mac; not verified. |
-| 9.1.26315.13002 (Mac) | Every directional row above still holds in IL (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`, 2026-12-01, all PASS). The IL now compares type GUIDs (`GH_TypeLib::id_rc_brep`) where Rhino 7 compared `System.Type` fields (`t_rc_brep`); the harness accepts both. Runtime calls in Rhino 9 agree: Brep to Mesh gives `Rhino.Geometry.Mesh`, Point to Vector gives `1,2,3`, Line to Curve gives `LineCurve`, Circle and Arc to Curve give `ArcCurve` (`.claude-cache/artifacts/rhino-9-acceptance-261130/conversions.json` in sawyer-design, 2026-11-30). Script-component type hints in the new Rhino 9 Script components are not covered here. |
+| 9.1.26315.13002 (Mac) | Every directional row above holds in IL (`verify-rhino-claims.sh`, 2026-12-01 and 2026-12-02, all PASS). The IL compares type GUIDs (`GH_TypeLib::id_rc_brep`). Runtime calls in Rhino 9 agree: Brep to Mesh gives `Rhino.Geometry.Mesh`, Point to Vector gives `1,2,3`, Line to Curve gives `LineCurve`, Circle and Arc to Curve give `ArcCurve` (`.claude-cache/artifacts/rhino-9-acceptance-261130/conversions.json` in sawyer-design, 2026-11-30). Script-component type hints in the new Rhino 9 Script components are not covered here. |
+
+Legacy definitions: the 7.38 IL compared `System.Type` fields (`t_rc_brep`) but gave the same conversion results, so a legacy definition converts identically in Rhino 9.

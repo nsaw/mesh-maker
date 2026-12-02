@@ -1,13 +1,13 @@
-# RhinoCommon Geometry Reference (Rhino 7)
+# RhinoCommon Geometry Reference (Rhino 9)
 
-> **Verification status.** On 2026-11-10 this file was checked against RhinoCommon
-> `7.38.24338.17002` by reflection. Four members and four overloads it named did not exist, and
+> **Verification status.** On 2026-11-10 this file was checked by reflection against the legacy
+> RhinoCommon 7.38 assemblies, and its asserted members re-pass on Rhino 9.1.26315.13002 (2026-12-02). Four members and four overloads it named did not exist, and
 > seven entries had the wrong return shape. Those are corrected below and marked `# corrected`.
 > The members listed in `scripts/verified-members.txt` are asserted by
 > `scripts/rhino-api.sh --check scripts/verified-members.txt`. **Every other line in this file is
 > still unverified recall.** The corrected return shapes (out parameters, transform order,
-> `GetOutlines`, `CapPlanarHoles`, `Line.Direction`) were also EXECUTED in Rhino 7.38 on 2026-11-10;
-> the output is `scripts/rhino-probe-result-261110.json`. Before the first use of any member in a script, run
+> `GetOutlines`, `CapPlanarHoles`, `Line.Direction`) were also EXECUTED in Rhino 9.1 on 2026-12-02;
+> the output is `scripts/rhino-probe-result-261202.json`. Before the first use of any member in a script, run
 > `scripts/rhino-api.sh 'Type::Member'` and read the overloads it prints.
 >
 > **IronPython and `out` parameters.** A .NET `out` or `ref` parameter (shown as `ByRef` by the
@@ -552,7 +552,7 @@ success, curves, pts = Intersection.BrepPlane(brep, plane, tol)
 points = Intersection.MeshLine(mesh, line)
 # The face ids are an out array on a second overload. Because a 2-argument overload also exists,
 # IronPython will not hand the out value back implicitly; select the overload with clr.Reference.
-# (Executed in Rhino 7.38 on 2026-11-10: returned 2 points and face ids [3, 555] on a test sphere.)
+# (Executed in Rhino 9.1 on 2026-12-02: returned 2 points and face ids [3, 554] on a test sphere.)
 import clr, System
 ids = clr.Reference[System.Array[int]]()
 points = Intersection.MeshLine(mesh, line, ids); face_ids = ids.Value

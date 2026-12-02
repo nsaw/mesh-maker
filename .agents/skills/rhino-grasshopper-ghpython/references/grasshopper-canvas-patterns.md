@@ -1,8 +1,9 @@
 # Grasshopper Canvas Patterns
 
-> **Verified against:** Grasshopper `7.38.24338.17002` (2026-07-28). Every component named here
-> was confirmed present by IL inspection of the shipped assemblies. Re-verify with
-> `scripts/verify-rhino-claims.sh "/Applications/Rhino N.app"`.
+> **Verified against:** Grasshopper `9.1.26315.13002` (2026-12-01, re-run 2026-12-02); first written
+> 2026-07-28 against the legacy 7.38 assemblies. Every component named here was confirmed present by IL
+> inspection of the shipped assemblies. Re-verify after any Rhino update with
+> `scripts/verify-rhino-claims.sh` (defaults to Rhino 9).
 >
 > Adapted from [Cordyceps](https://github.com/brookstalley/cordyceps)
 > `Knowledge/ComponentPatternsGuide.md` and `Knowledge/CommonErrorsGuide.md`
@@ -167,20 +168,19 @@ switched off entirely, so the mesher never subdivides to follow a corner. `HighQ
 
 **Custom Preview can make it worse, and it is a different code path.** The native component
 preview draws through `DrawViewportMeshes(args)` and honours `PreviewMeshType`. Custom Preview
-implements `IGH_RenderAwareData.AppendRenderGeometry`, and `GH_Brep.AppendRenderGeometry`
-**hardcodes `MeshingParameters.Default`** when no mesh is cached yet -- it consults no document
-setting at all, Rhino-side or Grasshopper-side. That is Rhino 7; Rhino 9 meshes from the render
-arguments instead (see Version deltas).
+implements `IGH_RenderAwareData.AppendRenderGeometry`. In Rhino 9, `GH_Brep`, `GH_Extrusion`,
+`GH_Surface` and `GH_SubD` `AppendRenderGeometry` build the mesh from `GH_RenderArgs.MeshingParameters`
+when no mesh is cached yet, so Custom Preview meshes with whatever the render pipeline passes, not with
+the document's `PreviewMeshType` (read from the shipped `Grasshopper.dll` IL with `ikdasm`).
 
 Because both paths share the same `m_mesh` cache, whichever draws first wins for that object, so
 the result is order-dependent and can look inconsistent between sessions.
 
-Observed directly (same geometry, same camera, same zoom): with Custom Preview attached the shaded
-fill pulls visibly away from the edge curve, leaving a gap through the corner; with it removed the
-fill hugs the curve. The `AppendRenderGeometry` hardcode is verified in IL, and the visual
-difference is verified by capture. What is *not* separately verified is that Custom Preview's
-viewport draw specifically routes through `AppendRenderGeometry` rather than some other path --
-treat the mechanism as strongly indicated, the symptom as confirmed.
+Observed on the legacy host (same geometry, same camera, same zoom): with Custom Preview attached
+the shaded fill pulled visibly away from the edge curve, leaving a gap through the corner; with it
+removed the fill hugged the curve. Whether Rhino 9's render-argument meshing removes that gap has not
+been captured. What is *not* separately verified is that Custom Preview's viewport draw specifically
+routes through `AppendRenderGeometry` rather than some other path.
 
 Practical rule: if a definition looks worse the moment you attach Custom Preview for presentation,
 that is expected. Judge surface quality from the native preview or from a bake, not from Custom
@@ -243,6 +243,6 @@ faceted preview as a display setting, never as a reason to rebuild the model.
 
 | Version | Difference |
 |---|---|
-| 7.x | Baseline. All named components verified present. |
-| 8.x | Not installed on this Mac; nothing here is verified for it. |
-| 9.1.26315.13002 (Mac, measured 2026-12-01) | All named components present (`verify-rhino-claims.sh "/Applications/Rhino 9.app"`: every check PASS). Preview meshing changed: `GH_Brep`, `GH_Extrusion`, `GH_Surface` and `GH_SubD` `AppendRenderGeometry` build the mesh from `GH_RenderArgs.MeshingParameters`, not a hardcoded `MeshingParameters.Default` (read from the shipped `Grasshopper.dll` IL with `ikdasm`). So the Custom Preview paragraph above describes Rhino 7; in Rhino 9 Custom Preview meshes with whatever parameters the render pipeline passes. Whether that removes the visible gap has not been captured on Rhino 9. The legacy GhPython Script component (`410755b1-…`) still loads and runs but is marked obsolete and hidden from the ribbon; new definitions get the Script, Python 3 Script, IronPython 2 Script and C# Script components (GUIDs in `references/rhino-9-control.md`). |
+| 9.1.26315.13002 (Mac, measured 2026-12-01, re-run 2026-12-02) | All named components present (`verify-rhino-claims.sh`: every check PASS). The legacy GhPython Script component (`410755b1-…`) still loads and runs but is marked obsolete and hidden from the ribbon; new definitions get the Script, Python 3 Script, IronPython 2 Script and C# Script components (GUIDs in `references/rhino-9-control.md`). |
+
+Legacy definitions: the 7.38 `AppendRenderGeometry` hardcoded `MeshingParameters.Default`, so Custom Preview in a legacy definition can look different once it is opened in Rhino 9.

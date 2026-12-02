@@ -1,4 +1,4 @@
-# Grasshopper SDK Reference (Rhino 7)
+# Grasshopper SDK Reference (Rhino 9, GH1)
 
 ## Table of Contents
 1. [GhPython Component Setup](#ghpython-component-setup)
@@ -181,7 +181,7 @@ ghcomp.PointInBrep(point, brep, strict)
 ### Discovering Component Names
 The function names match Grasshopper component names. If unsure of exact name, look at the component's full name in Grasshopper (hover over it). Spaces are removed and CamelCase is used.
 
-**The exact rule, read from the shipped `ghpythonlib/components.py` (lines 204-217, Rhino 7.38):**
+**The exact rule, read from the shipped `RhinoDLR_Python.rhp/RssLib/ghpythonlib/components.py` (lines 203-217, Rhino 9.1, 2026-12-02):**
 the function name is the component's **Name** (never its nickname) with every character outside
 `[a-zA-Z0-9]` deleted, except that `|` becomes `X`, `+` and `-` become `_`, `*` becomes `x`, and
 superscript digits become digits. A name that would start with a non-letter gets an `x` prefix.

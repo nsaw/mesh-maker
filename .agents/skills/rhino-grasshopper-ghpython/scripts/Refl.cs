@@ -2,9 +2,7 @@
 // Query form: Namespace.Type::Member   or   Type::Member   or   Type   (lists nothing; checks the type)
 // Exit code: 0 if every query resolved, 1 if any type or member was missing.
 //
-// Two hosts, one source:
-//   Rhino 7 ships a .NET Framework RhinoCommon. rhino-api.sh builds this file with mono's mcs and
-//   loads the DLL reflection-only under mono.
+// Host:
 //   Rhino 9 ships a .NET 10 RhinoCommon. Mono cannot load its types (five REFLECTION-FAILED
 //   TypeLoadException lines on 2026-12-01). rhino-api.sh builds this file with the .NET SDK
 //   (NETCOREAPP defined) and runs it on the .NET 10 runtime bundled inside Rhino 9.app, loading

@@ -11,8 +11,7 @@ Measurements are from 2026-12-01 on Rhino 9.1.26315.13002, with receipts in
 ## 1. Before submitting a render
 
 1. Launch the requested app by its installed path and confirm the running version
-   (`Rhino.RhinoApp.Version`), the active document path and the named view. A Rhino 7 window cannot
-   satisfy a Rhino 9 request.
+   (`Rhino.RhinoApp.Version` must read 9.x), the active document path and the named view.
 2. Read the render device in the running installation:
    ```python
    #! python 3
@@ -85,7 +84,7 @@ folder's `meyers-maple-satin.3dm` is the Filmic variant, not the Clamp scene.
 
 ## 3. Submitting and monitoring
 
-- Run renders through `rhino-run.sh --rhino 9` with a generous timeout. `RhinoApp.RunScript(sn, "_Render", False)`
+- Run renders through `rhino-run.sh` with a generous timeout. `RhinoApp.RunScript(sn, "_Render", False)`
   returned after the frame finished, and `_-SaveRenderWindowAs "<path>" _Enter` saved it (measured, three
   frames, 26 to 37 s each). Write to a new path; never reuse a reviewed filename.
 - Submit once. If the UI stops answering, check the Cycles log and the expected output before doing
@@ -104,5 +103,3 @@ Follow the shot card. Rhino-specific points:
 - Keep the room lighting comparison at its established exposure and tone mapper. Change one variable per
   diagnostic.
 - Material recipe for waterborne satin maple: `~/Code/sawyer-design/library/materials/waterborne-satin-maple/README.md`.
-- Rhino 7 on Mac rendered Cycles on the CPU (McNeel staff forum statement, re-fetched by the plan review on
-  2026-12-01, not by this pass). Do not use Rhino 7 for a Rhino 9 request.

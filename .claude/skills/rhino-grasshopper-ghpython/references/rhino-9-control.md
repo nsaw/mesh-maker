@@ -4,8 +4,8 @@ How an agent reaches a running Rhino 9, which engine runs a script, and what not
 names where it came from. "Measured" means run on this Mac against Rhino 9.1.26315.13002 (arm64,
 .NET 10.0.2, macOS 27.2) on 2026-12-01; receipts are in
 `~/Code/sawyer-design/working-cache/rhino-9-implementation-261201/` and the scripts that produced
-them in `~/Code/sawyer-design/working-cache/scripts/rhino-9-implementation-261201/`. Rhino 7.38 stays
-installed for named compatibility cases; this file is about Rhino 9.
+them in `~/Code/sawyer-design/working-cache/scripts/rhino-9-implementation-261201/`. Rhino 9 is the
+only host agents use.
 
 ## 1. Engines and entry points
 
@@ -95,7 +95,7 @@ Measured by the plan review and again here:
 | `-r rhinocode_remotepipe_1` (dead) | `Post timeout … Failed to connect … NullReferenceException` | 0 |
 
 Script `print` output does not come back on stdout. So use
-`~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh --rhino 9`, which wraps the job,
+`~/.claude/skills/rhino-grasshopper-ghpython/scripts/rhino-run.sh`, which wraps the job,
 has Rhino write a receipt with a fresh nonce, and decides success from that receipt. Measured
 2026-12-01 against the open Rhino 9 with `TMPDIR` unset: a good job exits 0 and prints its result;
 a raising job exits 5 with the traceback; a missing script exits 2; a script containing an
@@ -129,18 +129,19 @@ Measured 2026-12-01: mesh-maker's DLL parity gate ran this way inside the runnin
 
 ## 6. Modal prompts that stall unattended work
 
-- Opening a Rhino 7 file in the Rhino 9 UI raises "Auto Save disabled: … is a Rhino V7 file" (plan
-  review). `RhinoDoc.OpenHeadless` opened the V7 Sawyer template with no prompt (measured,
-  `e2-template.json`). Save a V9 copy once and use that.
+- Legacy definitions and files: opening a V7 `.3dm` in the Rhino 9 UI raises "Auto Save disabled: … is a
+  Rhino V7 file"; `RhinoDoc.OpenHeadless` opens it with no prompt (`e2-template.json`). Save a V9 copy once and use that.
 - `MCPConnect` (section 2) and an uncaught exception in `-_RunPythonScript` both block until a
   person dismisses them.
 
 ## 7. Files Rhino 9 writes
 
-`FileWriteOptions().FileVersion` defaults to 9 (measured, `s01_runtime.json`). `File3dm.Write(path, 7)`
-still writes archive version 70 in inches or millimeters (measured, `e1-cad.json`), which is the
-contract `tools/commission-estimates/scripts/build_projects.py:124` relies on.
+`FileWriteOptions().FileVersion` defaults to 9 (measured, `s01_runtime.json`). Inside Rhino 9, write new
+files as archive version 9 (`File3dm.Write(path, 9)` or the default). Outside Rhino, the `rhino3dm`
+8.35 Python package cannot write version 9: `Write(path, 9)` returns `True` and silently writes archive
+80 (measured 2026-12-02 in `tools/commission-estimates/.venv`: 7 gave 70, 8, 9 and 0 gave 80). Sawyer
+`rhino3dm` scripts therefore pass `0`, the newest archive the library can write, and Rhino 9 opens it.
+No Sawyer consumer needs archive 7: shop handoffs are STL, DXF and SVG.
 `FileStlReadOptions.STLModelUnits` defaults to Millimeters: an inch STL read into an inch document with
 default options came back 25.4 times too small (2 x 3 x 4 in read as 0.07874 x 0.11811 x 0.15748); with
-`STLModelUnits = Inches` it read 2 x 3 x 4 (measured, `e1_stl_units.py`). That option does not exist in
-Rhino 7.38 (`rhino-api.sh`: TYPE-MISSING).
+`STLModelUnits = Inches` it read 2 x 3 x 4 (measured, `e1_stl_units.py`).

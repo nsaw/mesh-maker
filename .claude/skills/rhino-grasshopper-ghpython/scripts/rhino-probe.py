@@ -1,9 +1,8 @@
 #! python 2
 # Executes, inside Rhino, the claims the references make that reflection cannot prove:
 # out-parameter return shapes, transform order, GetOutlines on a real mesh, headless docs,
-# ghcomp function names. Run with scripts/rhino-run.sh. Writes JSON, then exits ITS OWN Rhino.
-# NEVER run this through -_RunPythonScript in Nick's open session: the last line exits Rhino
-# without saving. Not yet executed as of 2026-11-10 (see rhino-mac-execution-and-mesh.md).
+# ghcomp function names. Run with scripts/rhino-run.sh against the running Rhino 9; it writes JSON
+# and leaves Rhino open. rhino-probe-result-261110.json is the legacy Rhino 7.38 run, kept as a record.
 import json, traceback
 import os
 OUT = os.environ.get("RHINO_PROBE_OUT") or os.path.expanduser("~/rhino-probe-out.json")
@@ -47,6 +46,10 @@ try:
     step('RemapToPlaneSpace', lambda: [type(x).__name__ for x in rg.Plane.WorldXY.RemapToPlaneSpace(rg.Point3d(1,2,3))])
     step('CapPlanarHoles_returns', lambda: type(rg.Cylinder(rg.Circle(rg.Plane.WorldXY, 1.0), 2.0).ToBrep(False, False).CapPlanarHoles(0.001)).__name__)
     def gh():
+        # Rhino 9: load GhPython.gha by absolute path first, or the import can raise a modal dialog
+        # (references/rhino-9-control.md, section 5).
+        clr.AddReferenceToFileAndPath("/Applications/Rhino 9.app/Contents/Frameworks/RhCore.framework/Versions/A/"
+                                      "Resources/ManagedPlugIns/GrasshopperPlugin.rhp/Components/GhPython.gha")
         import ghpythonlib.components as g
         return dict((n, hasattr(g, n)) for n in ('BrepXBrep','BrepBrep','RemapNumbers','Remap','Isotrim','IsoTrim','DeconstructBrep','trees'))
     step('ghcomp_names', gh)
@@ -57,7 +60,3 @@ try:
 except Exception:
     text = repr(r) + '\nJSON-ERROR ' + traceback.format_exc()
 f = open(OUT, 'w'); f.write(text); f.close()
-try:
-    import Rhino
-    Rhino.RhinoApp.RunScript("_-Exit _No", False)
-except Exception: pass
