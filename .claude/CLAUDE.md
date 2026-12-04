@@ -176,8 +176,9 @@ filter tests (`python3 scripts/test-review-provenance.py`), lint, both typecheck
 `test:gh-parity`, `test:depthmap`, `test:drape`, `test:drape-parity`, `test:sbp-writer`,
 `test:cut`, `test:relief-master`, the build, `test:ui-values` and `test:ui-interruptions` on every pull request. The UI
 gate installs Chromium and exercises the built application, including the old sponsor timer windows.
-Full default preset exports
-run in a separate per-preset matrix. Both `checks` and `Preset full export gate` must pass before merge.
+Full default preset exports run in a separate per-preset matrix. The matrix skips
+`organic-swirl`. Run its full export locally with `npm run test:presets:export -- organic-swirl`.
+Both `checks` and `Preset full export gate` must pass before merge.
 `test:drape-parity` runs two full cloth simulations of the bundled bust against the Blender references
 (`cli/fixtures/drape-silk-tilt25`, `cli/fixtures/drape-silk-gathered`); after any change under `src/drape-sim/`, paste its numbers in the PR.
 The references come from Blender (`scripts/drape/workflow.py`) and are never regenerated from the web solver.
