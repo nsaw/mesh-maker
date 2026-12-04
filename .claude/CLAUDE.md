@@ -223,6 +223,8 @@ project copy, so `Skill` loads the user-level one. Reach a project copy with `Re
 - `pr-review` and `triage-pr-comments` for review work. All seven skills are tracked:
   `.gitignore`'s `!.*/skills/**` re-includes every skill file on every surface.
 - `voice-system` for any user-facing copy, including sponsor-facing and README text.
+- In Codex, invoke `$source-command-3-plan` for the 3-plan workflow. The alias uses the
+  tracked plan skill with Codex's decision and approval controls.
 
 ## Surfaces and .gitignore
 
