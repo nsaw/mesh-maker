@@ -17,12 +17,12 @@ The only read that passed the old I:you gate was the infomercial one ("There has
 
 ## What the brand that passed asked for (2026-12-11)
 
-Nick asked Henson why they passed. Ashly Knox (Henson) answered on 2026-12-11, after watching parts of his videos. Her points, which the 2026-12-11 changes on this sheet trace to:
+Nick asked Henson why they passed. Ashly Knox (Henson) answered on 2026-12-11, after watching parts of Nick's videos. His points, which the 2026-12-11 changes on this sheet trace to:
 
 - The build content is close to what they want: explaining the work, admitting mistakes, dealing with obstacles. That builds trust, and a razor brand needs it because "most guys are skeptical about razor claims".
 - The tie-in kills it. The drill-bit read ("That sucks... you know what doesn't suck?") makes viewers "instantly shift into, 'oh, here's an ad read,'" and drop their curiosity.
 - The picture fought the words: good talking points "overlaid against you blowing it in your face".
-- "Salesperson mode" ("but that's not all", more than once) is what she does not want "at all".
+- "Salesperson mode" ("but that's not all", more than once) is what he does not want "at all".
 - A razor brand hires a woodworker because he can talk about "blade rigidity and cutting angles from a practitioner's perspective". The read should feel like "a practitioner's assessment and product design".
 
 Nick answered with a written read, not a description of one (the Henson exemplar below). His verdict on it: "I love the tone and voice in that. Wish my ad reads were always written that well." He then set the length: 90-120 seconds at 150 wpm.
