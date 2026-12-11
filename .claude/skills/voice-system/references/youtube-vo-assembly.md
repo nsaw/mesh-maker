@@ -222,7 +222,7 @@ Preferred alternatives:
 Lead-in runtime cap: 15 seconds. Math at 120 wpm = 30 words max.
 
 Inside the sponsor block:
-- The read stays in Nick's voice. Keep the ass jokes, the "no drama," the "I was shocked," the slang.
+- The read stays in Nick's voice, and its words are governed by `04-sponsor-midroll.md` (the demonstration gate: one tested result from his footage, zero jokes by default, banned infomercial lines, 90-120 second target unless the contract sets a runtime). Load it whenever the cut has a sponsor brief. Keep his slang and his real reactions ("no drama," "I was shocked").
 - Contract-required spec phrasing goes in verbatim. Any meaningful delta between the recorded take and the contract reference is surfaced briefly in the response, outside the deliverable, as Step 4 requires; the detailed contract-delta flags go in the supplementary output when Nick asks. If a delta breaks the contract, ask him before delivering.
 - Demo blocks listed in the brief must be visually compliant. If footage may not exist, raise it as a response notice (see Response notices).
 - Sponsor owns only the sponsor block. Phallus, drugs, guns, sex jokes, and anything else stays untouched in the rest of the cut. Never PG the video for the sponsor.

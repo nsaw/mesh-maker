@@ -53,7 +53,7 @@ His opens are cold: mid-thought, mid-problem, or mid-aphorism. His close is fixe
 > Fails: "Eleven months, two of them arguing with a door." (Two of what? The reader hasn't committed yet.)
 > Works: "The door won. Twice."
 
-**A18 Making a sell about him.** Measured: his build VO runs I:you around 6.0, his real sponsor and product pitches run 0.22-0.40. A draft at 17.00 read as "all about me." Both a too-high and a zero first-person ratio are failures. See the selling gate.
+**A18 Making a sell about him.** Measured: his build VO runs I:you around 6.0, his written sponsor and product pitches run 0.22-0.40 (his delivered 2026 reads ran 0.37-2.80; the low end was the infomercial one, see `04-sponsor-midroll.md`). A draft at 17.00 read as "all about me." Both a too-high and a zero first-person ratio are failures. See the Selling gate (Thoughtmarks selling surfaces). Sponsor reads: see the demonstration gate in `04-sponsor-midroll.md`.
 
 **A19 Other creators' voices in the training data.** His scripts directory contains full transcripts from three other woodworking channels. Any tool that globs that directory ingests strangers. Verify authorship before sampling anything.
 

@@ -122,7 +122,7 @@ Every routed register maps to exactly one base gate. Do not infer one — look i
 | Register sheet | Base gate | Also applies |
 |---|---|---|
 | `03-youtube-vo.md` | Spoken | — |
-| `04-sponsor-midroll.md` | Spoken | Selling |
+| `04-sponsor-midroll.md` | Spoken | Demonstration (defined in that sheet; replaced Selling 2026-12-09) |
 | `06-social-and-peer.md` | **Written, rhythm gate suspended** | — |
 | `02-sawyer-design.md` | Written | — |
 | `05-correspondence.md` | Written | — |
@@ -155,7 +155,7 @@ delivered, not by where it is posted.
 **`02-sawyer-design.md` COMMERCIAL** is the one register where near-zero hedging is correct
 and the Written hedge floor does not apply — that sheet says so explicitly and it wins.
 
-Known interaction: broadening a sponsor read's use cases pushes I:you *up* unless the broadening stays in second person. "your keyboard, your car vents," not "the keyboard, the car vents."
+Sponsor midrolls no longer take the Selling gate. Measured on four delivered reads (2026-12), the only one that passed it was the infomercial one; `04-sponsor-midroll.md` explains and defines the Demonstration gate that replaced it. Selling still applies to Thoughtmarks selling surfaces.
 
 ---
 
@@ -173,7 +173,7 @@ Always read `references/devices.md`, `references/anti-corpus.md`, and **`referen
 | Commission replies, client mail, brand pitches | `references/05-correspondence.md` |
 | Instagram, Reddit, captions, DMs — personal account and community replies | `references/06-social-and-peer.md` |
 | Scoping or titling a build, or diagnosing a flop | `references/youtube-premise.md` |
-| Assembling Sawyer Design gap VO for a cut from outline and on-camera transcript | `references/youtube-premise.md` and `references/03-youtube-vo.md`, then `references/youtube-vo-assembly.md` |
+| Assembling Sawyer Design gap VO for a cut from outline and on-camera transcript | `references/youtube-premise.md` and `references/03-youtube-vo.md`, then `references/youtube-vo-assembly.md`; add `references/04-sponsor-midroll.md` when the cut has a sponsor brief |
 | Reviewing a delivered cut's VO for a wide audience, retiming after a re-edit, or writing a record list | `references/youtube-vo-review.md` (checklist; run before the record list) |
 
 Someone other than Nick narrating is out of scope for the whole system: say so and do not apply it.
