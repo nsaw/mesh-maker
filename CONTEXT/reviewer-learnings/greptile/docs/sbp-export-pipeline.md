@@ -30,7 +30,7 @@ flowchart TD
 
 Before asynchronous mesh preparation, direct SBP captures its filename, config and `captureExportSource()` authority. It refuses master/image/grid changes or an arriving STL before worker handoff; noise waits for its captured full-resolution request. The uploaded-STL path does not wait for noise. After handoff, the existing identified-job delivery behavior remains unchanged.
 
-Both paths converge on the same `generateSBP` function (`src/sbp/generate.ts`), so behavior is identical for a given heightmap regardless of source — the worker doesn't get a different pipeline.
+Both paths converge on the same `generateSBP` function (`src/sbp/generate.ts`), so behavior is identical for a given heightmap regardless of source, the worker doesn't get a different pipeline.
 
 ## Config resolution
 
@@ -43,7 +43,7 @@ Browser offsets retain the preferred value where it fits, clamping each axis to 
 A `Heightmap` (`src/sbp/types.ts`) is a regular `Float64Array` Z-grid plus `rows`/`cols`/`cellSize`/`cellSizeY`/`meshX`/`meshY` and an optional cell `diagonal`. Producers:
 
 - `surfaceHeightmap` (`src/export-surface.ts`): copies an `ExportSurface` (the relief master or the generated grid) into a `Heightmap` with `cellSize = meshX / (cols - 1)`, `cellSizeY = meshY / (rows - 1)` and the surface's diagonal. `stateToHeightmap` (`src/sbp/heightmap.ts`) does the same for a `number[][]` grid and is now used by the specs only.
-- `meshToHeightmap` (`src/sbp/heightmap.ts`), fed by `parseSTLBinary` (`src/sbp/stl-parser.ts`) — parses a binary STL into a `Float32Array` (12 floats/triangle: normal + 3 vertices) with bounds tracked in the same pass. `meshToHeightmap` then rasterizes: for each triangle, it walks its XY bounding box in grid cells and barycentrically interpolates Z, keeping the max Z per cell (top-surface wins on overlap). A gap-fill pass expands a nearest-neighbor ring (up to 5 cells) for any cell no triangle touched, falling back to the STL's global minimum Z if nothing is found within that radius.
+- `meshToHeightmap` (`src/sbp/heightmap.ts`), fed by `parseSTLBinary` (`src/sbp/stl-parser.ts`): parses a binary STL into a `Float32Array` (12 floats/triangle: normal + 3 vertices) with bounds tracked in the same pass. `meshToHeightmap` then rasterizes: for each triangle, it walks its XY bounding box in grid cells and barycentrically interpolates Z, keeping the max Z per cell (top-surface wins on overlap). A gap-fill pass expands a nearest-neighbor ring (up to 5 cells) for any cell no triangle touched, falling back to the STL's global minimum Z if nothing is found within that radius.
 
 ## Stage 2: Z normalization
 
@@ -55,7 +55,7 @@ A `Heightmap` (`src/sbp/types.ts`) is a regular `Float64Array` Z-grid plus `rows
 
 ## Stage 4: toolpath generation
 
-- `generateRoughing` (`src/sbp/roughing.ts`) computes discrete Z levels from `materialZ` down to a fixed 0.050" floor, stepping by the roughing tool's `stepdown`. At each level it serpentine-rasters (alternating sweep direction) at `stepover`-cell intervals, cutting `max(zLevel, surfaceZ + leaveStock)` so it never removes the reserved finishing allowance — retracting to `safeZ` between disconnected cut segments.
+- `generateRoughing` (`src/sbp/roughing.ts`) computes discrete Z levels from `materialZ` down to a fixed 0.050" floor, stepping by the roughing tool's `stepdown`. At each level it serpentine-rasters (alternating sweep direction) at `stepover`-cell intervals, cutting `max(zLevel, surfaceZ + leaveStock)` so it never removes the reserved finishing allowance, retracting to `safeZ` between disconnected cut segments.
 - `generateFinishing` (`src/sbp/finishing.ts`) instead produces one continuous toolpath: `computeRasterLines` computes parallel lines across the workpiece at `finishRasterAngle` degrees (default 45), and each line is sampled at a uniform 0.005" spacing with Z from `createDropCutter` on the target surface, plus extra points (and, at the deepest split, lift-and-cross holds) wherever a move cannot be certified as above (no point-reduction, for consistent surface finish). Between lines, the tool traverses at `materialZ` rather than retracting to `safeZ`. This is only safe because Stage 2 guaranteed `materialZ` clears the surface; `generateFinishing` throws if a line endpoint's Z would exceed `materialZ` at traverse time, catching a `normalizeZ` regression early.
 
 `generateSBP` runs whichever of roughing/finishing are enabled (independently toggleable) and collects their `ToolpathSection`s.
@@ -64,7 +64,7 @@ A `Heightmap` (`src/sbp/types.ts`) is a regular `Float64Array` Z-grid plus `rows
 
 Formatted lines are compacted into bounded text batches before the complete SBP string is joined. This avoids retaining a separate string and array slot for every move during final allocation. The complete-string API, move order, precision and line terminators are unchanged. `npm run test:sbp-writer` compares output bytes against pre-batching snapshots, including section boundaries and retract branches.
 
-`writeSBP` (`src/sbp/writer.ts`) serializes header comments (material extents, home/safe Z), then per-section tool-change (`C9`), spindle-on (`C6`/`TR`), and feed-rate (`MS`) commands, followed by move lines: `J3` for rapids, `M3` for cuts, 6 decimal places. It inserts an intermediate retract-to-`safeZ` `J3` when transitioning from a cut back to a rapid, and a final home move (`J3` then `JZ` to `homeZ`) at the very end. The format is stated as verified line-by-line against Aspire reference output — any layout change here should be diffed against a known-good reference file, not just visually inspected.
+`writeSBP` (`src/sbp/writer.ts`) serializes header comments (material extents, home/safe Z), then per-section tool-change (`C9`), spindle-on (`C6`/`TR`), and feed-rate (`MS`) commands, followed by move lines: `J3` for rapids, `M3` for cuts, 6 decimal places. It inserts an intermediate retract-to-`safeZ` `J3` when transitioning from a cut back to a rapid, and a final home move (`J3` then `JZ` to `homeZ`) at the very end. The format is stated as verified line-by-line against Aspire reference output, any layout change here should be diffed against a known-good reference file, not just visually inspected.
 
 ## Change checklist
 
@@ -72,7 +72,7 @@ When these files or sections are changed, remember to consider these:
 
 - If `SbpConfig` or `ToolDef`/`CuttingParams` in `src/sbp/types.ts` change shape, update all three producers of `SbpConfig` (`getDefaultConfig` in `src/sbp/tools.ts`, `buildConfig` in `src/sbp-export.ts`) and the worker's `WorkerInput`/message contract in `src/sbp/worker.ts`, which structurally clones the config across the postMessage boundary with no schema validation.
 - If `ToolType` gains a new variant or geometry parameter, `toolZOffset` in `src/sbp/compensate.ts` and `cutterProfile` in `cli/cut-sim.ts` must both add a branch. An unhandled type throws in both (it used to fall silently into a flat end mill).
-- If the roughing floor (0.050", `src/sbp/roughing.ts`) or the finishing traverse height contract (`materialZ` must clear all surface points, enforced by `normalizeZ` in `src/sbp/generate.ts`) changes, re-verify `generateFinishing`'s boundary-traverse assumption in `src/sbp/finishing.ts` — it throws instead of silently gouging, so a `normalizeZ` change that leaves stock below the surface will surface as a hard export failure, not corrupted G-code.
+- If the roughing floor (0.050", `src/sbp/roughing.ts`) or the finishing traverse height contract (`materialZ` must clear all surface points, enforced by `normalizeZ` in `src/sbp/generate.ts`) changes, re-verify `generateFinishing`'s boundary-traverse assumption in `src/sbp/finishing.ts`: it throws instead of silently gouging, so a `normalizeZ` change that leaves stock below the surface will surface as a hard export failure, not corrupted G-code.
 - If `src/sbp/writer.ts`'s move/command format changes, re-diff full sample output against the Aspire reference; the format comment states it was verified line-by-line and downstream ShopBot controllers parse it literally.
 - The Voronoi-relief stepover warning in `src/sbp-export.ts` (`buildReliefStepoverWarning`) reads `getReliefRidgeInfo` from `src/noise/relief-features.ts`. Its width is a nominal pre-clamp estimate, not a measured physical minimum. Observed narrowing/collapse, disabled crest bands and active query warp/anisotropy always warn, even at a tiny stepover. Keep sampler clipping metadata, generation resets and warning wording synchronized when crest geometry changes; sampled observations do not certify unsampled ridge widths.
 

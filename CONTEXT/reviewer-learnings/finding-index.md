@@ -1,4 +1,4 @@
-# Historical finding index — nsaw/mesh-maker
+# Historical finding index, nsaw/mesh-maker
 
 139 findings mined from past bot reviews. This is the empirical
 answer to 'what actually goes wrong in this repo'. Files near the top of the
@@ -8,9 +8,9 @@ hot-file list have earned extra scrutiny: they broke before, repeatedly.
 
 **By reviewer:** coderabbit 108, greptile 31 (total 139)
 
-**Category** (CodeRabbit only — 108 of 139 findings; Greptile grades P0/P1/P2 instead and is excluded here): ⚠️ Potential issue 54, 🎯 Functional Correctness 28, 🧹 Nitpick 12, 📐 Maintainability & Code Quality 5, 🩺 Stability & Availability 4, 🗄️ Data Integrity & Integration 3, 🛠️ Refactor suggestion 2
+**Category** (CodeRabbit only, 108 of 139 findings; Greptile grades P0/P1/P2 instead and is excluded here): ⚠️ Potential issue 54, 🎯 Functional Correctness 28, 🧹 Nitpick 12, 📐 Maintainability & Code Quality 5, 🩺 Stability & Availability 4, 🗄️ Data Integrity & Integration 3, 🛠️ Refactor suggestion 2
 
-**Severity** (CodeRabbit only — 108 of 139 findings; Greptile grades P0/P1/P2 instead and is excluded here): 🟠 Major 69, 🟡 Minor 25, 🔵 Trivial 13, 🔴 Critical 1
+**Severity** (CodeRabbit only, 108 of 139 findings; Greptile grades P0/P1/P2 instead and is excluded here): 🟠 Major 69, 🟡 Minor 25, 🔵 Trivial 13, 🔴 Critical 1
 
 **Placement** (all 139): potential_issue 116, nitpick 22, refactor_suggestion 1
 
@@ -29,7 +29,7 @@ hot-file list have earned extra scrutiny: they broke before, repeatedly.
 - [coderabbit 🟠 Major/🎯 Functional Correctness] Reserve site capacity for the polar lattice.
 - [coderabbit 🟠 Major/🎯 Functional Correctness] Minimize bisector distance over every relevant competitor.
 - [coderabbit 🟠 Major/🎯 Functional Correctness] The slope budget uses an estimated wall width rather than the final wall geometry.
-- [greptile P2] Dead typed-array allocations — `ownerF1` / `ownerIdx` are written but never read
+- [greptile P2] Dead typed-array allocations, `ownerF1` / `ownerIdx` are written but never read
 - [coderabbit 🟠 Major/⚠️ Potential issue] `reliefAttractorFalloff` is ignored for radial and point masks.
 - [coderabbit 🟡 Minor/⚠️ Potential issue] Clamp `intensityStrength` inside `sampleGrid()` too.
 - [coderabbit 🔵 Trivial/🧹 Nitpick] Refresh the file overview to mention the site-warp path.
@@ -80,7 +80,7 @@ hot-file list have earned extra scrutiny: they broke before, repeatedly.
 - [greptile P1] Migrate inverted profile
 - [coderabbit 🟠 Major/⚠️ Potential issue] Use a stricter signature before auto-migrating legacy starburst links.
 - [greptile P1/Security] Clamp focus coordinates
-- [greptile P1] `reliefDensityStrength` not clamped — crafted share link can freeze the browser tab
+- [greptile P1] `reliefDensityStrength` not clamped, crafted share link can freeze the browser tab
 - [coderabbit 🟠 Major/⚠️ Potential issue] Harden numeric URL guards against type bypass
 - [coderabbit 🔵 Trivial/🧹 Nitpick] Consider clamping radial focus coordinate fields for consistency.
 - [greptile P1] Migration uses stale values
@@ -148,15 +148,15 @@ hot-file list have earned extra scrutiny: they broke before, repeatedly.
 
 ## All other flagged files
 
-- `.gitignore` — Test artifact files committed while also added to `.gitignore`
-- `README.md` — Prompt-injection attack surface committed to README; Remove the secrets section—sensitive OPSEC/privacy leak.
-- `cli/grasshopper-parity.spec.ts` — Use filesystem-safe URL conversion for root path resolution.; Fix divergence marker placement in context output.
-- `grasshopper/VORONOI_RELIEF_NATIVE.md` — Correct the stated grid dimensions.
-- `src/export.ts` — Heuristic condition is inverted — picks the steeper diagonal, not the shorter one
-- `src/render.ts` — Gizmo breaks on HiDPI displays — DPR applied twice
-- `src/sbp/finishing.ts` — `config.finishRasterAngle` is never read — `--finish-angle` has no effect
-- `src/sbp/generate.ts` — `leaveStock` applied twice — roughing leaves 2× the intended allowance
-- `src/sbp/stl-parser.ts` — Strict exact-match byte-length check may reject valid STL files
-- `src/sbp/worker.ts` — `config.materialX/Y` not updated from the STL heightmap in the web Worker
-- `src/sbp/writer.ts` — Duplicate `J3` rapid commands on every retract
-- `src/ui.ts` — Do not hide controls for the active blend fallback.; Cap resolution by the resulting grid size.
+- `.gitignore`: Test artifact files committed while also added to `.gitignore`
+- `README.md`: Prompt-injection attack surface committed to README; Remove the secrets section, sensitive OPSEC/privacy leak.
+- `cli/grasshopper-parity.spec.ts`: Use filesystem-safe URL conversion for root path resolution.; Fix divergence marker placement in context output.
+- `grasshopper/VORONOI_RELIEF_NATIVE.md`: Correct the stated grid dimensions.
+- `src/export.ts`: Heuristic condition is inverted, picks the steeper diagonal, not the shorter one
+- `src/render.ts`: Gizmo breaks on HiDPI displays, DPR applied twice
+- `src/sbp/finishing.ts`: `config.finishRasterAngle` is never read, `--finish-angle` has no effect
+- `src/sbp/generate.ts`: `leaveStock` applied twice, roughing leaves 2× the intended allowance
+- `src/sbp/stl-parser.ts`: Strict exact-match byte-length check may reject valid STL files
+- `src/sbp/worker.ts`: `config.materialX/Y` not updated from the STL heightmap in the web Worker
+- `src/sbp/writer.ts`: Duplicate `J3` rapid commands on every retract
+- `src/ui.ts`: Do not hide controls for the active blend fallback.; Cap resolution by the resulting grid size.

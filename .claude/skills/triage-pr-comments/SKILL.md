@@ -8,9 +8,10 @@ argument-hint: "[optional: 'autofix', PR number, e.g. 'autofix', '29', 'autofix 
 > **READ THE ROOT METHOD FIRST: `~/.claude/skills/triage-pr-comments/SKILL.md`.**
 > It was rewritten on 2026-08-20 and now owns the method: run your own review pass BEFORE
 > fetching the reviewer's findings, gate every push behind a two-pass background review
-> (blind, then verification — never the same agent, never `fork`, unpinned agent type with
-> `model` omitted so parity holds), spawn the next round with `--single-round`, and stop on
-> findings ACCOUNTED at the current head with a 10-round cap.
+> (blind, then verification, never the same agent, never `fork`, `general-purpose` with
+> `model: "sonnet"`, owner rule 2026-12-16), spawn the next round with `--single-round`, and stop on
+> findings ACCOUNTED at the current head with a 10-round cap. Nitpicks (Trivial) are read but
+> optional to fix: fix in the same push or drop with a one-line reason (owner, 2026-12-16).
 >
 > **Two things below this line are DEAD and must not be executed:**
 > 1. **Every Greptile gate.** The subscription is cancelled (usage pricing took it ~$50 →
@@ -964,7 +965,7 @@ unrelated" in `~/.claude/skills/triage-pr-comments/SKILL.md`):
 - Unrelated, Critical or Major (data loss or corruption, a leak, a crash, or
   wrong behavior on a reachable path you can state as a concrete sequence):
   fix it now, as its own linked PR.
-- Unrelated, Minor or Trivial: list it with file:line in the ledger and under
+- Unrelated, Minor: list it with file:line in the ledger and under
   "Found, not fixed here" in the PR body. At most one issue per PR collects
   those, and only when one is a defect someone would act on.
 
@@ -1150,7 +1151,7 @@ before counting it.
 | `pr-review:v1:summary` | round wrapper; carries `head=<sha>` | read first — tells you which commit was reviewed |
 | `pr-review:v1:finding` | an actionable finding, with `severity=` and `category=` | same as a CodeRabbit inline comment |
 | `pr-review:v1:outside-diff` | defect is outside the diff | same as CodeRabbit's outside-diff block — NOT skippable |
-| `pr-review:v1:nitpick` | Trivial severity | same as a CodeRabbit nitpick — NOT skippable |
+| `pr-review:v1:nitpick` | Trivial severity | read every one; fixing is optional (fix in the same push or drop with a reason) |
 
 ### Staleness check before fixing
 
@@ -1162,7 +1163,7 @@ finding that no longer applies is how a fix-loop starts inventing work.
 ### Feeding the loop back
 
 When a `/pr-review` finding is verified as NOT a real defect, append it to the project layer's
-`.claude/skills/pr-review/references/false-positive-log.md` with the reason. That log is the
+`CONTEXT/reviewer-learnings/false-positive-log.md` with the reason. That log is the
 in-house reviewer's only self-correcting surface; a rejection that is not recorded gets raised
 again next round. This is the one triage step that has no equivalent for the paid bots, because
 with them there was nowhere to write it.
