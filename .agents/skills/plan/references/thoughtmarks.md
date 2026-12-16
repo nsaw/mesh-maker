@@ -71,7 +71,7 @@ Guardrails 3:
 - **Unrelated, Critical or Major** (data loss or corruption, a leak, a crash, or wrong
   behavior on a reachable path stated as a concrete sequence): a Fix section, shipped as
   its own PR slice.
-- **Unrelated, Minor or Trivial**: a defect someone would act on gets a GitHub issue opened before merge (one per
+- **Unrelated, Minor**: a defect someone would act on gets a GitHub issue opened before merge (one per
   mechanism, never one per finding) and linked under "Found, not fixed here"; a PR-body list
   alone is not tracking. Style preferences are listed, not filed.
 
@@ -161,7 +161,7 @@ still open, and #364 took 39 (RCA 2026-11-06).
 [which fixes depend on others, or "no dependencies — can be parallelized"]
 
 ### Found, not fixed here
-[Unrelated Minor/Trivial defects under the scope rule, each with file:line and the
+[Unrelated Minor defects under the scope rule, each with file:line and the
  `Refs #N` link to its issue (one issue per mechanism, opened before merge). "None" is a valid answer.]
 
 ### PR Slices
@@ -212,8 +212,7 @@ surfaced mid-build.
   are listed separately so the PR names them before merge.
 - Any defect discovered while closing a risk gets a disposition by the scope
   rule (CLAUDE.md Project Guardrails 3): inside or related to the contract, or an
-  unrelated Critical/Major, it becomes a work item in THIS plan; an unrelated Minor
-  or Trivial defect gets a GitHub issue, referenced under "Found, not fixed here". Never a bare "known issue".
+  unrelated Critical/Major, it becomes a work item in THIS plan; an unrelated Minor defect gets a GitHub issue, referenced under "Found, not fixed here". Never a bare "known issue".
 - "Sized via telemetry," "verify later on device," and "TBD" are rejected
   phrasings. Resolve or justify.
 

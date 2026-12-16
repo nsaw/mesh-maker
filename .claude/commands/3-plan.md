@@ -145,7 +145,7 @@ still open, and #364 took 39 (RCA 2026-11-06).
 [which fixes depend on others, or "no dependencies — can be parallelized"]
 
 ### Found, not fixed here
-[Unrelated Minor/Trivial defects under the scope rule, each with file:line and the
+[Unrelated Minor defects under the scope rule, each with file:line and the
  `Refs #N` link to its issue (one issue per mechanism, opened before merge). "None" is a valid answer.]
 
 ### PR Slices
