@@ -56,7 +56,7 @@ disposition in the plan, decided by this scope rule (a repo's CLAUDE.md may defi
 - **Unrelated, Critical or Major** (data loss or corruption, a leak, a crash, or wrong
   behavior on a reachable path stated as a concrete sequence): a Fix section, shipped as
   its own PR slice.
-- **Unrelated, Minor or Trivial**: a defect someone would act on gets a GitHub issue opened before merge (one per
+- **Unrelated, Minor**: a defect someone would act on gets a GitHub issue opened before merge (one per
   mechanism, never one per finding) and linked under "Found, not fixed here"; a PR-body list
   alone is not tracking. Style preferences are listed, not filed.
 
@@ -190,7 +190,7 @@ surfaced mid-build.
   `~/.claude/skills/plan/references/thoughtmarks.md`). "Verify on device after merge" is not a resolution step.
 - Any defect discovered while closing a risk gets a disposition by the scope
   rule above: inside or related to the contract, or an unrelated Critical/Major,
-  it becomes a work item in THIS plan; an unrelated Minor or Trivial defect gets a
+  it becomes a work item in THIS plan; an unrelated Minor defect gets a
   GitHub issue, referenced under "Found, not fixed here". Never a bare "known issue".
 - "Sized via telemetry," "verify later on device," and "TBD" are rejected
   phrasings. Resolve or justify.

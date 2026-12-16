@@ -97,4 +97,6 @@ and may be hand-corrected there (PR #18).
 
 **Live layout:** the ledgers moved to `CONTEXT/reviewer-learnings/`. The generated file is
 `CONTEXT/reviewer-learnings/learnings.md`; regenerate it with the importer and put corrections here,
-never in the generated file. The importer's `(?!\w)` extension-boundary rule still stands.
+never in the generated file. The importer's `(?!\w)` extension-boundary rule still stands. The entry's claim that the
+generated source is unavailable is also stale: the importer reproduces `learnings.md` from the
+CodeRabbit export byte for byte. Verified 2026-12-16.

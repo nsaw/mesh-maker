@@ -65,7 +65,7 @@ When `autofix` is present, after completing Phase 5 (commit, push, and the step 
 4. **Examine ALL unresolved findings** — not just "new" ones. Specifically:
    - Any **outside-diff comments** from CodeRabbit or Greptile that were not
      addressed in prior rounds (these are persistently skipped — FORBIDDEN)
-   - Any **nitpick comments** from CodeRabbit that were not addressed
+   - Any **nitpick comments** from CodeRabbit not yet dispositioned (fixed, or dropped with a reason)
    - Any **severity-bucket comments** (Critical/Major/Minor) not addressed
    - Any **Greptile summary concerns** that are new or changed since last round
    - Any **`/pr-review` findings** not addressed
@@ -962,7 +962,7 @@ unrelated" in `~/.claude/skills/triage-pr-comments/SKILL.md`):
 
 - Inside the PR's contract, or related to it (same file or function, same
   feature or flow, same defect class, or newly reachable through this PR): fix
-  it in this PR, at every severity.
+  it in this PR, at every severity except Trivial (fix in the same push or drop with a reason).
 - Unrelated, Critical or Major (data loss or corruption, a leak, a crash, or
   wrong behavior on a reachable path you can state as a concrete sequence):
   fix it now, as its own linked PR.
