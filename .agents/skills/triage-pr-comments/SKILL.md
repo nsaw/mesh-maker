@@ -239,8 +239,9 @@ easy to miss. They are NOT optional.
 These are lower-severity suggestions but they are still actionable findings.
 They are embedded in `<details>` dropdowns and render collapsed.
 
-**MANDATORY**: Every nitpick must be investigated, classified, and either fixed
-or explained. "It's just a nitpick" is not a reason to skip.
+**Read every one; fixing is optional.** Every nitpick is investigated and classified. The
+primary agent then fixes it in the same push or drops it with a one-line reason. A nitpick never
+opens a round and never holds merge.
 
 ### 3. Greptile Summary (Re-examined EVERY Round)
 
@@ -293,7 +294,7 @@ before recording a clean pass.
 
 Before declaring a round complete, verify:
 - [ ] ALL outside-diff comments addressed (not just counted)
-- [ ] ALL nitpick comments addressed (not just counted)
+- [ ] ALL nitpick comments read and dispositioned: fixed, or dropped with a reason
 - [ ] ALL Critical / Major / Minor comments addressed (not just counted)
 - [ ] ALL `/pr-review` findings addressed, all marker types queried
 - [ ] Greptile summary re-read and concerns extracted
@@ -1079,7 +1080,7 @@ Before presenting triage results:
 - Pattern proliferation: if a reviewer found a bug, grep for the same pattern codebase-wide
 - NEVER dismiss a comment without reading the actual code first — "looks fine to me" is not a valid response
 - **OUTSIDE-DIFF COMMENTS ARE MANDATORY** — never skip CodeRabbit `⚠️ Outside diff range` or Greptile out-of-diff findings
-- **NITPICK COMMENTS ARE MANDATORY** — never skip CodeRabbit `🧹 Nitpick` findings
+- **NITPICKS ARE READ, FIXING IS OPTIONAL**: classify every CodeRabbit `🧹 Nitpick`, then fix it in the same push or drop it with a reason; it never opens a round or holds merge
 - **DISCOVER BUCKETS GENERICALLY, COUNT THEM BY NAME** — any `… comments (N)` summary is a bucket; only `♻️ Duplicate` and the informational blocks are non-actionable, and an unrecognized label is actionable by default
 - **`/pr-review` IS MATCHED BY MARKER, NOT AUTHOR** — and by ALL marker types, not just `finding`
 - **EMBEDDED FINDINGS GET A LEDGER KEY** — they have no thread to resolve, so an unkeyed one is rediscovered every round and re-fixed forever

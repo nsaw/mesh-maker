@@ -87,3 +87,14 @@ fifteen presets. `AGENTS.md`'s checklist now names the source of truth instead o
 *Source: prompt audit 2026-11-12. The two learnings files are generated and cannot carry the
 correction. Verified 2026-11-12 against `src/render.ts`, `src/noise/generators.ts` and
 `src/noise/presets.ts`.*
+
+---
+
+## Ledger location: `.claude/skills/pr-review/references/learnings.md`
+
+**Learning says:** the generated learnings file is `.claude/skills/pr-review/references/learnings.md`
+and may be hand-corrected there (PR #18).
+
+**Live layout:** the ledgers moved to `CONTEXT/reviewer-learnings/`. The generated file is
+`CONTEXT/reviewer-learnings/learnings.md`; regenerate it with the importer and put corrections here,
+never in the generated file. The importer's `(?!\w)` extension-boundary rule still stands.
