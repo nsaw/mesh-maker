@@ -46,9 +46,13 @@ against code that contradicts it: record the contradiction in `superseded.md` in
   dossier under `greptile/` in place.
 - **Not a learning**: a one-off bug fix, a style preference, anything already enforced by lint,
   a hook or a test. Prefer encoding a rule as one of those over writing it here.
-- Ledger edits ride in the PR's normal fix pushes, so the reviewed candidate carries them. Blind
-  reviewers never write here; they may list candidate learnings in their verdict for the primary
+- Ledger edits ride in the PR's normal fix pushes, so the reviewed candidate carries them. For
+  that reason a blind `/full-send` reviewer reads this library at the PR's base commit, never at
+  the reserved head, so it never sees this candidate's own withdrawals. Blind reviewers never write here; they may list candidate learnings in their verdict for the primary
   agent to record.
 - `learnings.md` changes only by re-running the importer against a new export:
   `python3 ~/.claude/skills/pr-review/scripts/import-coderabbit-csv.py --csv <export>.csv --repo mesh-maker --out CONTEXT/reviewer-learnings`.
   Move any hand correction into `superseded.md` first; the importer overwrites the file.
+- `finding-index.md` and `learnings-mined.md` change only by re-running the miner:
+  `python3 ~/.claude/skills/pr-review/scripts/mine-bot-reviews.py --repo nsaw/mesh-maker --out CONTEXT/reviewer-learnings`.
+  Its `.mine-cache/` is ignored by `.gitignore`.
