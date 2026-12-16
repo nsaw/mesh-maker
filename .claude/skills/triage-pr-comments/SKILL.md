@@ -9,7 +9,7 @@ argument-hint: "[optional: 'autofix', PR number, e.g. 'autofix', '29', 'autofix 
 > It was rewritten on 2026-08-20 and now owns the method: run your own review pass BEFORE
 > fetching the reviewer's findings, gate every push behind a two-pass background review
 > (blind, then verification, never the same agent, never `fork`, `general-purpose` with
-> `model: "sonnet"`, owner rule 2026-12-16), spawn the next round with `--single-round`, and stop on
+> `model: "sonnet"` by default, the session model when the review needs it, owner rule 2026-12-16), spawn the next round with `--single-round`, and stop on
 > findings ACCOUNTED at the current head with a 10-round cap. Nitpicks (Trivial) are read but
 > optional to fix: fix in the same push or drop with a one-line reason (owner, 2026-12-16).
 >
