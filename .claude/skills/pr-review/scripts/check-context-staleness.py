@@ -4,13 +4,13 @@ Map a diff's changed files onto the source-of-truth docs that describe them, so 
 can tell which docs the change just made stale.
 
 Why this exists: a knowledge base is only worth reading if it is true. Generated subsystem
-dossiers and hand-authored contracts both rot silently — the code moves, the doc keeps
+dossiers and hand-authored contracts both rot silently, the code moves, the doc keeps
 asserting the old behavior, and six months later a reviewer (human or model) cites a doc
 that has been wrong since March. That is worse than having no doc, because it is trusted.
 
 This does not judge whether a doc is wrong. It answers the cheaper question: "which docs
 claim to describe a file this diff changed, and has the doc been touched since?" A reviewer
-then reads the flagged docs and decides. Silence here is meaningful — it means the diff
+then reads the flagged docs and decides. Silence here is meaningful, it means the diff
 touched nothing the KB claims to describe.
 
 Usage:
@@ -29,13 +29,14 @@ from collections import defaultdict
 
 DEFAULT_DOC_ROOTS = ["CONTEXT", "docs", ".cursor/contracts", "ADR", "adr"]
 DOC_EXT = (".md", ".mdx", ".yml", ".yaml")
+LEARNINGS_DIR = "reviewer-learnings"
 
 # A doc "references" a file when it names a real repo path. Backticked paths are the common
 # case; bare paths in tables are frequent too. Require a slash and a known-ish extension so
 # prose words are not mistaken for paths.
 #
 # The `(?!\w)` tail is load-bearing: without it a short alternative swallows a longer real
-# extension — `ts` truncates `.tsx` to `.ts`, `js` truncates `.jsx`, `h` truncates `.html` — and
+# extension, `ts` truncates `.tsx` to `.ts`, `js` truncates `.jsx`, `h` truncates `.html`: and
 # the truncated path then matches nothing in the diff, so the doc is silently reported as
 # referencing no changed file. A missed hit here is invisible; there is nothing to notice.
 PATH_RE = re.compile(
@@ -56,7 +57,7 @@ class GitError(RuntimeError):
 #
 # Failures RAISE by default. Returning "" on a non-zero exit is worse than crashing here: an
 # empty `git diff` is indistinguishable from a clean diff, so a bad ref made the script print
-# "nothing to check" and exit 0 — a staleness checker that reports "no docs owed" because it
+# "nothing to check" and exit 0, a staleness checker that reports "no docs owed" because it
 # could not run is the one failure mode that guarantees nobody notices. Only the two calls whose
 # failure is genuinely expected pass `allow_failure`.
 def sh(argv, cwd=None, *, allow_failure=False):
@@ -74,7 +75,7 @@ def resolve_base(root, base):
     Two distinct problems, both of which need solving before interpolation:
 
     1. A leading `-` makes git read the value as an OPTION, not a revision. argv form stops
-       `;` and `$(...)`, but not `--upload-pack=...` or `--output=...` — argument injection
+       `;` and `$(...)`, but not `--upload-pack=...` or `--output=...`: argument injection
        survives the shell being gone, so it has to be rejected by value.
     2. A ref that simply does not exist would otherwise surface as an empty diff, i.e. as a
        false "no changes" (see `sh`).
@@ -117,6 +118,13 @@ def find_docs(root, doc_roots):
                            if not d.startswith(".") and d not in ("node_modules", "_stale", "backup")]
             if ".archive" in dirpath or "/.complete" in dirpath:
                 continue
+            # The reviewer-learnings ledgers (learnings.md, finding-index.md, ...) cite hundreds
+            # of repo paths each, so they would be flagged on nearly every diff and bury the real
+            # SOT hits. They are rule logs, kept honest by superseded.md, not docs that describe
+            # behavior. Only the files directly in that directory are skipped: subdirectories
+            # (e.g. reviewer-learnings/greptile/ subsystem dossiers) ARE descriptive docs and stay in.
+            if os.path.basename(dirpath) == LEARNINGS_DIR:
+                continue
             for fn in filenames:
                 if fn.endswith(DOC_EXT):
                     docs.append(os.path.relpath(os.path.join(dirpath, fn), root))
@@ -126,7 +134,7 @@ def find_docs(root, doc_roots):
 def last_commit_epoch(root, path):
     # allow_failure here is deliberate and narrow: an untracked or newly added file has no
     # commit, which is a legitimate 0 rather than an error. The caller already treats 0 as
-    # "unknown" — `newest_code > doc_epoch > 0` refuses to call a doc stale on a 0.
+    # "unknown", `newest_code > doc_epoch > 0` refuses to call a doc stale on a 0.
     v = sh(["git", "log", "-1", "--format=%ct", "--", path], cwd=root, allow_failure=True)
     return int(v) if v.isdigit() else 0
 
@@ -151,7 +159,7 @@ def main():
     docs_changed = {f for f in changed if f not in code_changed}
 
     if not code_changed:
-        print("No code files changed — nothing to check.")
+        print("No code files changed, nothing to check.")
         return
 
     docs = find_docs(root, a.doc_roots)
@@ -196,7 +204,7 @@ def main():
         if touched:
             status = "UPDATED IN THIS DIFF"
         elif newest_code > doc_epoch > 0:
-            status = "STALE — code newer than doc"
+            status = "STALE, code newer than doc"
             now_stale.append(d)
         else:
             status = "review"
@@ -208,7 +216,7 @@ def main():
     print(f"{len(hits)} doc(s) reference changed files; {len(now_stale)} look stale.")
     if now_stale:
         print("\nRead each stale doc against the diff. If the diff changed behavior the doc")
-        print("asserts — a failure mode, a checklist item, an invariant — updating the doc is")
+        print("asserts, a failure mode, a checklist item, an invariant, updating the doc is")
         print("part of this change, not a follow-up. If the doc is still accurate, say so in")
         print("the review so the next reader does not re-check it.")
 

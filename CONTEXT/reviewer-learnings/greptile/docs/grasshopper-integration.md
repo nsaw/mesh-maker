@@ -18,7 +18,7 @@ The `grasshopper/` directory ports the web app's mesh-generation math into nativ
 
 ## The builder: generating a `.gh` file from Python
 
-`meshcraft_builder.py` runs inside a GHPython component in Rhino 7 (IronPython 2.7). Triggered by a `run` boolean toggle, it loads `Grasshopper`/`GhPython` assemblies via `clr.AddReference`, creates a `Grasshopper.Kernel.GH_Document`, and uses `ZuiPythonComponent` (`make_ghpy`) to instantiate four script components, each with its `Code` property set to one of the embedded triple-quoted scripts (`NOISE_SCRIPT`, `SHAPE_SCRIPT`, `SMOOTH_SCRIPT`, `PRESETS_SCRIPT`). It adds matching input/output parameters (`add_in`/`add_out`), lays down number sliders and value lists (`fslider`, `islider`, `vlist`) for every tunable parameter, wires sliders to component inputs and components to each other (`AddSource`), then calls `GH_DocumentIO.SaveQuiet` to write the resulting `.gh` file (defaulting to `~/Desktop/meshcraft.gh`). It maintains a `_log` and always assigns debug output to `a` — GHPython's output pin must never be left unset — with the whole body wrapped in one `try/except` so failures surface as checkpoint text in a connected Panel instead of Rhino's opaque error dialog. The historical `mesh-maker.gh` and `meshcraft_builder.gh` artifacts live outside this repository in `/Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/meshcraft-repo/`; the Python builder and components remain Git-tracked here. The migration receipt is in the studio library and the artifact README describes regeneration. Input changes require deliberate regeneration and a receipt. Existing native definitions do not update when source changes; `test_ghpy_output.py` is a standalone diagnostic (not part of the pipeline) probing whether `ZuiPythonComponent`, `Code` assignment, and `CreateParameter` work in a given Rhino/GhPython install.
+`meshcraft_builder.py` runs inside a GHPython component in Rhino 7 (IronPython 2.7). Triggered by a `run` boolean toggle, it loads `Grasshopper`/`GhPython` assemblies via `clr.AddReference`, creates a `Grasshopper.Kernel.GH_Document`, and uses `ZuiPythonComponent` (`make_ghpy`) to instantiate four script components, each with its `Code` property set to one of the embedded triple-quoted scripts (`NOISE_SCRIPT`, `SHAPE_SCRIPT`, `SMOOTH_SCRIPT`, `PRESETS_SCRIPT`). It adds matching input/output parameters (`add_in`/`add_out`), lays down number sliders and value lists (`fslider`, `islider`, `vlist`) for every tunable parameter, wires sliders to component inputs and components to each other (`AddSource`), then calls `GH_DocumentIO.SaveQuiet` to write the resulting `.gh` file (defaulting to `~/Desktop/meshcraft.gh`). It maintains a `_log` and always assigns debug output to `a`: GHPython's output pin must never be left unset, with the whole body wrapped in one `try/except` so failures surface as checkpoint text in a connected Panel instead of Rhino's opaque error dialog. The historical `mesh-maker.gh` and `meshcraft_builder.gh` artifacts live outside this repository in `/Users/sawyer/Code/sawyer-design/rhino-aspire-grasshopper/rhino/grasshopper/meshcraft-repo/`; the Python builder and components remain Git-tracked here. The migration receipt is in the studio library and the artifact README describes regeneration. Input changes require deliberate regeneration and a receipt. Existing native definitions do not update when source changes; `test_ghpy_output.py` is a standalone diagnostic (not part of the pipeline) probing whether `ZuiPythonComponent`, `Code` assignment, and `CreateParameter` work in a given Rhino/GhPython install.
 
 ## Component responsibilities
 
@@ -40,9 +40,9 @@ Input changes require a Rhino 7 builder smoke test and a preset solve after save
 
 ## Coupling
 
-If `src/noise/voronoi-relief.ts` changes any constant, formula, or default (e.g. `LLOYD_SAMPLES_PER_SITE`, crest-band clipping, `warpFreq` default), update it in lockstep in both the embedded `NOISE_SCRIPT` inside `meshcraft_builder.py` and the standalone `grasshopper/components/noise_gen.py` copy — the two are meant to be byte-identical (both files' comments say so), so editing one without the other silently reintroduces parity drift.
+If `src/noise/voronoi-relief.ts` changes any constant, formula, or default (e.g. `LLOYD_SAMPLES_PER_SITE`, crest-band clipping, `warpFreq` default), update it in lockstep in both the embedded `NOISE_SCRIPT` inside `meshcraft_builder.py` and the standalone `grasshopper/components/noise_gen.py` copy, the two are meant to be byte-identical (both files' comments say so), so editing one without the other silently reintroduces parity drift.
 
-A new `relief_*` parameter on the TS sampler must be added to all of: the `_relief_default` calls in `NOISE_SCRIPT`, the `RELIEF_INPUTS` list in `meshcraft_builder.py` (drives both Noise input pins and Presets output pins), and the `relief_*` preset dicts in `PRESETS_SCRIPT`/`presets.py` — missing any one leaves that pin permanently defaulted with no way to wire it from Presets.
+A new `relief_*` parameter on the TS sampler must be added to all of: the `_relief_default` calls in `NOISE_SCRIPT`, the `RELIEF_INPUTS` list in `meshcraft_builder.py` (drives both Noise input pins and Presets output pins), and the `relief_*` preset dicts in `PRESETS_SCRIPT`/`presets.py`: missing any one leaves that pin permanently defaulted with no way to wire it from Presets.
 
 Changes to the scalar shaping order in `src/noise/surface.ts` or the physical Gaussian kernel in `src/geometry.ts` require matching edits in `SHAPE_SCRIPT`/`shape_pts.py` or `SMOOTH_SCRIPT`/`smoother.py`.
 
@@ -50,9 +50,9 @@ Changes to the scalar shaping order in `src/noise/surface.ts` or the physical Ga
 
 ## Risks
 
-The relief sampler's git history shows a long fix-of-fix chain — sawtooth seam artifacts, void-mode plateaus, F1 tearing, and PRNG drift were each fixed and re-fixed across multiple commits (`c40c67b`, `b6e47c7`, `5d838d0`, `5884f2b`, and PR #14 round-1 through round-6). Any change to crest-band, radius-field, or attractor-mask math is high-risk for reintroducing one of these artifacts, and should be checked against both the coarse-grid performance path and the full-resolution path.
+The relief sampler's git history shows a long fix-of-fix chain, sawtooth seam artifacts, void-mode plateaus, F1 tearing, and PRNG drift were each fixed and re-fixed across multiple commits (`c40c67b`, `b6e47c7`, `5d838d0`, `5884f2b`, and PR #14 round-1 through round-6). Any change to crest-band, radius-field, or attractor-mask math is high-risk for reintroducing one of these artifacts, and should be checked against both the coarse-grid performance path and the full-resolution path.
 
-The `relief-pockets` preset was tuned through several commits (`fe420b7`, `1adc503`, `cd0d42c`) purely by visual comparison against a reference photo; its numeric values are not derivable from first principles, so changing shared constants they depend on (radius field, cell-size gradient) can silently make it look wrong — there is no automated visual regression check.
+The `relief-pockets` preset was tuned through several commits (`fe420b7`, `1adc503`, `cd0d42c`) purely by visual comparison against a reference photo; its numeric values are not derivable from first principles, so changing shared constants they depend on (radius field, cell-size gradient) can silently make it look wrong, there is no automated visual regression check.
 
 `make_ghpy` swallows `Code`-setter failures into the debug log rather than raising, so an IronPython/GhPython API change (e.g. `ZuiPythonComponent.Code` made read-only) would silently produce a `.gh` file with components that have no executable code, surfacing only as buried "WARNING" text in the `a` output panel.
 
@@ -60,7 +60,7 @@ The `relief-pockets` preset was tuned through several commits (`fe420b7`, `1adc5
 
 When these files or sections are changed, remember to consider these:
 
-- Any edit to `src/noise/voronoi-relief.ts` (constants, formulas, parameter defaults) must be mirrored in both `grasshopper/builder/meshcraft_builder.py`'s embedded `NOISE_SCRIPT` and the standalone `grasshopper/components/noise_gen.py` — check the PRNG (`mulberry32`), radius-field constants, and crest-band clamp first since these are the most fragility-prone.
+- Any edit to `src/noise/voronoi-relief.ts` (constants, formulas, parameter defaults) must be mirrored in both `grasshopper/builder/meshcraft_builder.py`'s embedded `NOISE_SCRIPT` and the standalone `grasshopper/components/noise_gen.py`: check the PRNG (`mulberry32`), radius-field constants, and crest-band clamp first since these are the most fragility-prone.
 - A new `relief_*` parameter needs updates in four places: `_relief_default` calls, the `RELIEF_INPUTS` list, the relief preset dicts in `PRESETS_SCRIPT`, and `grasshopper/components/presets.py`.
 - Changes to scalar shaping in `src/noise/surface.ts` or Gaussian smoothing in `src/geometry.ts` require matching edits in `SHAPE_SCRIPT`/`shape_pts.py` or `SMOOTH_SCRIPT`/`smoother.py`.
 - Adding/renaming a noise type or preset key in the web app requires a matching update to `_NOISE_MAP` and/or `PRESETS` in the Python components, or Grasshopper silently falls back to a default rather than failing.
@@ -73,7 +73,7 @@ When these files or sections are changed, remember to consider these:
 | TS voronoi-relief math changes without updating both Python copies | Grasshopper relief output diverges visually/numerically from the web app for the same seed/params | Script-mirror and preset-value parity tests; Gaussian numerical parity; native smoke test still required |
 | New `relief_*` param added to only some of the four propagation points | Pin silently stuck at hardcoded default; user wiring has no effect | `_relief_default`'s KeyError/None fallback masks the gap instead of erroring |
 | `run` toggle left False or `save_path` unwired | Builder exits early or writes to default `~/Desktop/meshcraft.gh` unexpectedly | `a` output reports "run is falsy..." or the resolved path; must connect a Panel to see it |
-| `ZuiPythonComponent.Code` setter fails (Rhino/GhPython version mismatch) | `.gh` file saves successfully but components contain no executable script | Failure is only logged into `a`, not raised — must inspect Panel text |
+| `ZuiPythonComponent.Code` setter fails (Rhino/GhPython version mismatch) | `.gh` file saves successfully but components contain no executable script | Failure is only logged into `a`, not raised, must inspect Panel text |
 | Malformed/extreme relief params (huge density_strength, tiny cell_size) | Site count or per-pixel loop blows up compute time | `SITE_COUNT_MAX` limits retained sites; Lloyd samples scale with site count, and smaller cells can still increase work |
 
 ## Key files
@@ -82,7 +82,7 @@ When these files or sections are changed, remember to consider these:
 |---|---|
 | `grasshopper/builder/meshcraft_builder.py` | The bootstrap script; embeds and wires all four components programmatically |
 | `grasshopper/builder/test_ghpy_output.py` | Standalone diagnostic for GhPython/`ZuiPythonComponent` API availability, not part of the runtime pipeline |
-| `grasshopper/components/noise_gen.py` | Standalone copy of the Noise component, including `VoronoiReliefNoise` — must stay in sync with the embedded copy |
+| `grasshopper/components/noise_gen.py` | Standalone copy of the Noise component, including `VoronoiReliefNoise`: must stay in sync with the embedded copy |
 | `grasshopper/components/shape_pts.py` | Standalone copy of the Shape component (scalar shaping order from `src/noise/surface.ts`) |
 | `grasshopper/components/smoother.py` | Standalone copy of the Smooth component, using physical `gaussianSmooth` kernels |
 | `grasshopper/components/presets.py` | Standalone copy of the Presets component, including the relief presets |

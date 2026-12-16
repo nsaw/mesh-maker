@@ -8,9 +8,10 @@ argument-hint: "[optional: 'autofix', PR number, e.g. 'autofix', '29', 'autofix 
 > **READ THE ROOT METHOD FIRST: `~/.claude/skills/triage-pr-comments/SKILL.md`.**
 > It was rewritten on 2026-08-20 and now owns the method: run your own review pass BEFORE
 > fetching the reviewer's findings, gate every push behind a two-pass background review
-> (blind, then verification — never the same agent, never `fork`, unpinned agent type with
-> `model` omitted so parity holds), spawn the next round with `--single-round`, and stop on
-> findings ACCOUNTED at the current head with a 10-round cap.
+> (blind, then verification, never the same agent, never `fork`, `general-purpose` with
+> `model: "sonnet"` by default, the session model when the review needs it, owner rule 2026-12-16), spawn the next round with `--single-round`, and stop on
+> findings ACCOUNTED at the current head with a 10-round cap. Nitpicks (Trivial) are read but
+> optional to fix: fix in the same push or drop with a one-line reason (owner, 2026-12-16).
 >
 > **Two things below this line are DEAD and must not be executed:**
 > 1. **Every Greptile gate.** The subscription is cancelled (usage pricing took it ~$50 →
@@ -64,7 +65,7 @@ When `autofix` is present, after completing Phase 5 (commit, push, and the step 
 4. **Examine ALL unresolved findings** — not just "new" ones. Specifically:
    - Any **outside-diff comments** from CodeRabbit or Greptile that were not
      addressed in prior rounds (these are persistently skipped — FORBIDDEN)
-   - Any **nitpick comments** from CodeRabbit that were not addressed
+   - Any **nitpick comments** from CodeRabbit not yet dispositioned (fixed, or dropped with a reason)
    - Any **severity-bucket comments** (Critical/Major/Minor) not addressed
    - Any **Greptile summary concerns** that are new or changed since last round
    - Any **`/pr-review` findings** not addressed
@@ -238,8 +239,9 @@ easy to miss. They are NOT optional.
 These are lower-severity suggestions but they are still actionable findings.
 They are embedded in `<details>` dropdowns and render collapsed.
 
-**MANDATORY**: Every nitpick must be investigated, classified, and either fixed
-or explained. "It's just a nitpick" is not a reason to skip.
+**Read every one; fixing is optional.** Every nitpick is investigated and classified. The
+primary agent then fixes it in the same push or drops it with a one-line reason. A nitpick never
+opens a round and never holds merge.
 
 ### 3. Greptile Summary (Re-examined EVERY Round)
 
@@ -292,7 +294,7 @@ before recording a clean pass.
 
 Before declaring a round complete, verify:
 - [ ] ALL outside-diff comments addressed (not just counted)
-- [ ] ALL nitpick comments addressed (not just counted)
+- [ ] ALL nitpick comments read and dispositioned: fixed, or dropped with a reason
 - [ ] ALL Critical / Major / Minor comments addressed (not just counted)
 - [ ] ALL `/pr-review` findings addressed, all marker types queried
 - [ ] Greptile summary re-read and concerns extracted
@@ -960,11 +962,11 @@ unrelated" in `~/.claude/skills/triage-pr-comments/SKILL.md`):
 
 - Inside the PR's contract, or related to it (same file or function, same
   feature or flow, same defect class, or newly reachable through this PR): fix
-  it in this PR, at every severity.
+  it in this PR, at every severity except Trivial (fix in the same push or drop with a reason).
 - Unrelated, Critical or Major (data loss or corruption, a leak, a crash, or
   wrong behavior on a reachable path you can state as a concrete sequence):
   fix it now, as its own linked PR.
-- Unrelated, Minor or Trivial: list it with file:line in the ledger and under
+- Unrelated, Minor: list it with file:line in the ledger and under
   "Found, not fixed here" in the PR body. At most one issue per PR collects
   those, and only when one is a defect someone would act on.
 
@@ -1078,7 +1080,7 @@ Before presenting triage results:
 - Pattern proliferation: if a reviewer found a bug, grep for the same pattern codebase-wide
 - NEVER dismiss a comment without reading the actual code first — "looks fine to me" is not a valid response
 - **OUTSIDE-DIFF COMMENTS ARE MANDATORY** — never skip CodeRabbit `⚠️ Outside diff range` or Greptile out-of-diff findings
-- **NITPICK COMMENTS ARE MANDATORY** — never skip CodeRabbit `🧹 Nitpick` findings
+- **NITPICKS ARE READ, FIXING IS OPTIONAL**: classify every CodeRabbit `🧹 Nitpick`, then fix it in the same push or drop it with a reason; it never opens a round or holds merge
 - **DISCOVER BUCKETS GENERICALLY, COUNT THEM BY NAME** — any `… comments (N)` summary is a bucket; only `♻️ Duplicate` and the informational blocks are non-actionable, and an unrecognized label is actionable by default
 - **`/pr-review` IS MATCHED BY MARKER, NOT AUTHOR** — and by ALL marker types, not just `finding`
 - **EMBEDDED FINDINGS GET A LEDGER KEY** — they have no thread to resolve, so an unkeyed one is rediscovered every round and re-fixed forever
@@ -1150,7 +1152,7 @@ before counting it.
 | `pr-review:v1:summary` | round wrapper; carries `head=<sha>` | read first — tells you which commit was reviewed |
 | `pr-review:v1:finding` | an actionable finding, with `severity=` and `category=` | same as a CodeRabbit inline comment |
 | `pr-review:v1:outside-diff` | defect is outside the diff | same as CodeRabbit's outside-diff block — NOT skippable |
-| `pr-review:v1:nitpick` | Trivial severity | same as a CodeRabbit nitpick — NOT skippable |
+| `pr-review:v1:nitpick` | Trivial severity | read every one; fixing is optional (fix in the same push or drop with a reason) |
 
 ### Staleness check before fixing
 
@@ -1162,7 +1164,7 @@ finding that no longer applies is how a fix-loop starts inventing work.
 ### Feeding the loop back
 
 When a `/pr-review` finding is verified as NOT a real defect, append it to the project layer's
-`.claude/skills/pr-review/references/false-positive-log.md` with the reason. That log is the
+`CONTEXT/reviewer-learnings/false-positive-log.md` with the reason. That log is the
 in-house reviewer's only self-correcting surface; a rejection that is not recorded gets raised
 again next round. This is the one triage step that has no equivalent for the paid bots, because
 with them there was nowhere to write it.

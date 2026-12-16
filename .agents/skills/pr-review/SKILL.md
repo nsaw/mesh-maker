@@ -26,7 +26,7 @@ AGENTS.md` lists both; `.gitignore` excludes `.claude/` and then re-includes thi
 trees). Route reviewers to them for the repo's enforcement rules and file map. Secrets are not in
 either: they live in the gitignored `.env`, which a review never needs.
 
-### Subsystem dossiers — `CONTEXT/greptile/`
+### Subsystem dossiers, `CONTEXT/reviewer-learnings/greptile/`
 
 6 generated subsystem docs plus `index.md`, captured from the Greptile knowledge base
 (2026-07-19) before that subscription lapsed. Read the matching one before reviewing in its
@@ -73,14 +73,14 @@ code, those win. Verify before citing one as a violation.
   verify `npm run typecheck:cli` explicitly when touching `cli/` or `src/sbp/`.
 - **Some values are intentional**: `serializeConfig()` returning `''` — the empty string, meaning
   "default config, emit no `?c=`" when the only key left is `_v` (`serializeConfig` in `src/state.ts`) — and
-  `.section-title` using `var(--warn)` are deliberate. Check `references/learnings.md`, then
-  `references/superseded.md`, before flagging an odd-looking constant.
+  `.section-title` using `var(--warn)` are deliberate. Check `CONTEXT/reviewer-learnings/learnings.md`, then
+  `CONTEXT/reviewer-learnings/superseded.md`, before flagging an odd-looking constant.
 - **Never validate a build through a pipe** — `cmd | tail` returns tail's exit status, so a
   failing build reports success. Branch on the unmasked exit code.
 
 ## Hot files
 
-From `references/finding-index.md` (139 historical findings). Weight attention here.
+From `CONTEXT/reviewer-learnings/finding-index.md` (139 historical findings). Weight attention here.
 
 | File | Findings | What tends to go wrong |
 |---|---|---|
@@ -116,7 +116,7 @@ This repo's cohorts are unusually explicit — the parity specs name them.
 
 ## Knowledge-base upkeep
 
-Phase 3 is not optional. `CONTEXT/greptile/` is a decaying capture (2026-07-19) and
+Phase 3 is not optional. `CONTEXT/reviewer-learnings/greptile/` is a decaying capture (2026-07-19) and
 `docs/voronoi-relief-target-spec.md` is the hand-authored spec the samplers are judged
 against — a sampler change that does not update the spec makes the spec a liar.
 
@@ -142,14 +142,17 @@ TS/Python mirror.
 
 ## References
 
-- `references/learnings.md` — 10 settled maintainer corrections from the authoritative
+- `CONTEXT/reviewer-learnings/README.md`: read order and maintenance rules; follow it.
+- `CONTEXT/reviewer-learnings/local-learnings.md`: rules our own reviews settled since
+  2026-12-16; hand-maintained, survives every import.
+- `CONTEXT/reviewer-learnings/learnings.md`: 36 settled maintainer corrections from the authoritative
   CodeRabbit export, ranked by how often each was applied. Several are "this is
   intentional" rules — read them before flagging.
-- `references/finding-index.md` — 139 historical findings grouped by file
-- `references/learnings-mined.md` — scraped learnings (superset, noisier; the CSV wins)
-- `references/superseded.md` — settled learnings the code has since moved past. **Read this
+- `CONTEXT/reviewer-learnings/finding-index.md`: 139 historical findings grouped by file
+- `CONTEXT/reviewer-learnings/learnings-mined.md`: scraped learnings (superset, noisier; the CSV wins)
+- `CONTEXT/reviewer-learnings/superseded.md`: settled learnings the code has since moved past. **Read this
   before citing `learnings.md`**; `learnings.md` is generated and cannot carry corrections.
-- `references/false-positive-log.md` — findings raised and withdrawn. Read before flagging
+- `CONTEXT/reviewer-learnings/false-positive-log.md`: findings raised and withdrawn. Read before flagging
   in these areas, and append whenever a `/pr-review` finding is rejected, with the reason.
 - `scripts/check-context-staleness.py` — committed here, not only at the user level, so Phase 3
   runs in a bare checkout or CI.
